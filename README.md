@@ -4,9 +4,14 @@
 
 ## 功能概览
 
-### 基础模式
+### 基础模式 · v2.7
 
-不读取目标进程，逐项模拟 ACE SDK 对客户端环境的探测步骤，输出与游戏内判断一致的结果（通过 / 可疑 / 高风险）。覆盖 Root 探测链、Bootloader / Verified Boot、SELinux、开发者选项、系统属性指纹、云手机 / 模拟器制品、风险包名 / 多开框架、Keystore / MediaDrm 等 24 项检测。
+无需 Root，执行 34 项本机检查。顶部单独显示 Root 相关结论，下方统计所有检查，点选「风险」「可疑」「未知」「通过」查看证据。导出的 TXT 使用同一套统计，每项只计一次。
+
+- 仅发现 `/sys/bus/virtio` 时记录该目录，不会判为模拟器或 Root。
+- 区分启动锁、Verified Boot、系统调试属性、挂载选项和 Root 证据。权限不足或配置缺失时显示未知。
+- 新增系统构建、系统挂载、本应用调试状态及基础 APK 内 DEX 文件 CRC32 检查。
+- 基础模式不读取游戏内存，不能据此判断游戏加密、实际上传字段或账号处罚。
 
 ### 高级模式
 
@@ -41,14 +46,14 @@
 
 ## 技术栈
 
-- Android (minSdk 21, targetSdk 28, compileSdk 35)
+- Android (minSdk 24, targetSdk 34, compileSdk 34)
 - Java + AndroidX
 - Gradle 构建系统
 
 ## 构建
 
 ```bash
-./gradlew assembleDebug
+./gradlew testDebugUnitTest lintDebug assembleDebug
 ```
 
 输出 APK 位于 `app/build/outputs/apk/debug/`。

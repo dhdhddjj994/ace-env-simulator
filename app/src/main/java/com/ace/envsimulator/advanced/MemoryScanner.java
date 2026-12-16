@@ -186,7 +186,8 @@ public final class MemoryScanner {
             }
         } finally {
             if (process != null) {
-                process.destroyForcibly();
+                if (android.os.Build.VERSION.SDK_INT >= 26) process.destroyForcibly();
+                else process.destroy();
             }
         }
     }

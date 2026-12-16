@@ -18,22 +18,24 @@ public final class FingerprintConsistencyCheck extends BaseCheck {
         values.put("ro.vendor.build.fingerprint", CheckSupport.getProp("ro.vendor.build.fingerprint"));
         values.put("ro.odm.build.fingerprint", CheckSupport.getProp("ro.odm.build.fingerprint"));
         values.put("ro.bootimage.build.fingerprint", CheckSupport.getProp("ro.bootimage.build.fingerprint"));
-        int missing = 0;
         boolean generic = false;
         StringBuilder evidence = new StringBuilder();
         for (Map.Entry<String, String> entry : values.entrySet()) {
             String value = entry.getValue();
-            if (value.isEmpty()) missing++;
             String lower = value.toLowerCase(Locale.US);
-            if (lower.contains("generic") || lower.contains("unknown") || lower.contains("test-keys")) generic = true;
+            if (lower.contains("test-keys") ||
+                    ("ro.build.fingerprint".equals(entry.getKey()) && lower.startsWith("generic/"))) generic = true;
             evidence.append(entry.getKey()).append('=').append(value.isEmpty() ? "<empty>" : value).append('\n');
         }
         evidence.append("Build.FINGERPRINT=").append(Build.FINGERPRINT);
-        if (generic) return risk(start, "指纹包含通用、未知或测试构建特征", evidence.toString(),
-                "多分区 fingerprint 输入已证实；精确交叉谓词尚未闭合", 88);
-        if (missing >= 3) return suspicious(start, "多个分区指纹缺失", evidence.toString(),
-                "缺省值与服务端阈值未知，按风险展示", 82);
-        return suspicious(start, "未发现明显异常关键字，交叉一致性谓词仍未恢复", evidence.toString(),
-                "仅给出已证实输入的可观察结论，不冒充未恢复的 VM 综合谓词", 80);
+        String rule = "只比对主系统指纹和 Build.FINGERPRINT，不要求不同分区的指纹或版本相同。";
+        String system = values.get("ro.build.fingerprint");
+        if (generic) return suspicious(start, "主指纹为通用构建或存在测试签名", evidence.toString(), rule);
+        if (system.isEmpty() || Build.UNKNOWN.equalsIgnoreCase(system) || Build.FINGERPRINT == null
+                || Build.UNKNOWN.equalsIgnoreCase(Build.FINGERPRINT))
+            return unknown(start, "缺少主系统指纹", evidence.toString(), rule);
+        if (!system.equals(Build.FINGERPRINT))
+            return suspicious(start, "主系统指纹与应用读取的值不一致", evidence.toString(), rule);
+        return pass(start, "主系统指纹的两个读数一致", evidence.toString(), rule);
     }
 }

@@ -19,9 +19,9 @@ public final class DetectionResult {
         this.category = category;
         this.title = title;
         this.status = status;
-        this.summary = nonBlank(summary, "该项没有返回摘要，按未决风险处理");
-        this.evidence = nonBlank(evidence, "该项没有返回原始反馈，按未决风险处理");
-        this.rule = nonBlank(rule, "该项判定标准尚未恢复，按未决风险处理");
+        this.summary = nonBlank(summary, "该项没有返回摘要，无法判断");
+        this.evidence = nonBlank(evidence, "该项没有返回原始反馈，无法判断");
+        this.rule = nonBlank(rule, "该项判定标准尚未恢复，无法判断");
         this.confidence = confidence;
         this.durationMs = durationMs;
         this.riskSignal = riskSignal;
@@ -31,6 +31,12 @@ public final class DetectionResult {
                                        String evidence, String rule, int confidence, long durationMs) {
         return new DetectionResult(id, category, title, DetectionStatus.PASS, summary, evidence,
                 rule, confidence, durationMs, false);
+    }
+
+    public static DetectionResult unknown(String id, String category, String title, String summary,
+                                          String evidence, String rule, long durationMs) {
+        return new DetectionResult(id, category, title, DetectionStatus.UNKNOWN, summary, evidence,
+                rule, 0, durationMs, false);
     }
 
     public static DetectionResult suspicious(String id, String category, String title, String summary,

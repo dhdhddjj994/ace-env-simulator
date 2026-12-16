@@ -1,6 +1,10 @@
 package com.ace.envsimulator.detection;
 
 import com.ace.envsimulator.detection.checks.AdbEnvironmentCheck;
+import com.ace.envsimulator.detection.checks.BuildSecurityCheck;
+import com.ace.envsimulator.detection.checks.SystemMountCheck;
+import com.ace.envsimulator.detection.checks.AppDebugCheck;
+import com.ace.envsimulator.detection.checks.AppDexCheck;
 import com.ace.envsimulator.detection.checks.BootloaderCheck;
 import com.ace.envsimulator.detection.checks.CloudDeviceCheck;
 import com.ace.envsimulator.detection.checks.DeveloperOptionsCheck;
@@ -53,6 +57,10 @@ public final class BasicDetectionCatalog {
         checks.add(new FrameworkEnvironmentCheck());
         checks.add(new KeystoreAttestationCheck());
         checks.add(new MediaDrmIdentityCheck());
+        checks.add(new BuildSecurityCheck());
+        checks.add(new SystemMountCheck());
+        checks.add(new AppDebugCheck());
+        checks.add(new AppDexCheck());
         return checks;
     }
 }

@@ -6,16 +6,24 @@ import com.ace.envsimulator.model.DetectionResult;
 
 public final class BootloaderCheck extends BaseCheck {
     public BootloaderCheck() { super("bootloader.lock", "启动可信度", "Bootloader 锁状态"); }
+
     @Override public DetectionResult run(Context context) {
-        long start = System.nanoTime();
-        String flash = CheckSupport.getProp("ro.boot.flash.locked");
-        String vbmeta = CheckSupport.getProp("ro.boot.vbmeta.device_state");
-        String evidence = "ro.boot.flash.locked=" + blank(flash) + "\nro.boot.vbmeta.device_state=" + blank(vbmeta);
-        if ("0".equals(flash) || "unlocked".equalsIgnoreCase(vbmeta)) return risk(start, "设备启动锁已解锁", evidence,
-                "flash.locked==0 或 vbmeta.device_state==unlocked", 98);
-        if (flash.isEmpty() || vbmeta.isEmpty()) return suspicious(start, "启动锁输入不完整", evidence,
-                "画像 VM 的缺省值和矛盾优先级尚未闭合，未决按风险展示", 85);
-        return pass(start, "设备启动锁属性为锁定", evidence, "flash.locked!=0 且 vbmeta.device_state!=unlocked", 96);
+        return evaluate(System.nanoTime(), CheckSupport.getProp("ro.boot.flash.locked"),
+                CheckSupport.getProp("ro.boot.vbmeta.device_state"), CheckSupport.getProp("ro.boot.verifiedbootstate"));
     }
-    private String blank(String value) { return value.isEmpty() ? "<empty>" : value; }
+
+    DetectionResult evaluate(long start, String flash, String vbmeta, String state) {
+        String evidence = "ro.boot.flash.locked=" + flash + "\nro.boot.vbmeta.device_state=" + vbmeta
+                + "\nro.boot.verifiedbootstate=" + state;
+        String rule = "比对锁属性与启动颜色。矛盾时需复核，解锁本身不能证明 Root。";
+        boolean locked = "1".equals(flash) || "locked".equalsIgnoreCase(vbmeta);
+        boolean unlocked = "0".equals(flash) || "unlocked".equalsIgnoreCase(vbmeta);
+        if ((locked && unlocked) || (locked && "orange".equalsIgnoreCase(state))
+                || (unlocked && ("green".equalsIgnoreCase(state) || "yellow".equalsIgnoreCase(state))))
+            return suspicious(start, "启动锁信息相互矛盾", evidence, rule);
+        if (unlocked) return risk(start, "启动锁属性显示已解锁", evidence, rule);
+        if ("1".equals(flash) && "locked".equalsIgnoreCase(vbmeta))
+            return pass(start, "两个启动锁属性均显示锁定", evidence, rule);
+        return unknown(start, "启动锁属性缺失或取值未知", evidence, rule);
+    }
 }

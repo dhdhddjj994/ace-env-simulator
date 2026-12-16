@@ -9,11 +9,11 @@ public final class VirtPipeCheck extends BaseCheck {
     @Override public DetectionResult run(Context context) {
         long start = System.nanoTime();
         int exists = NativeProbe.pathExists("/dev/virtpipe-sec");
-        if (exists == 1) return risk(start, "发现安全虚拟管道节点",
-                "/dev/virtpipe-sec exists_result=1", "/dev/virtpipe-sec 存在", 98);
+        if (exists == 1) return suspicious(start, "发现安全虚拟管道节点",
+                "/dev/virtpipe-sec exists_result=1", "/dev/virtpipe-sec 存在");
         if (exists == 0) return pass(start, "未发现安全虚拟管道节点",
-                "/dev/virtpipe-sec exists_result=0", "/dev/virtpipe-sec 不存在", 98);
-        return suspicious(start, "安全虚拟管道节点不可读",
-                "/dev/virtpipe-sec exists_result=" + exists, "原生 faccessat 探针不可用", 80);
+                "/dev/virtpipe-sec exists_result=0", "/dev/virtpipe-sec 不存在");
+        return unknown(start, "安全虚拟管道节点不可读",
+                "/dev/virtpipe-sec exists_result=" + exists, "原生 faccessat 探针不可用");
     }
 }

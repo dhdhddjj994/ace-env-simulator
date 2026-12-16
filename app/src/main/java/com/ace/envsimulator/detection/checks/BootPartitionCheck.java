@@ -18,10 +18,10 @@ public final class BootPartitionCheck extends BaseCheck {
             evidence.append(path).append('=').append(value).append('\n');
         }
         if (visible > 0) return pass(start, "Boot 分区节点可见", evidence.toString(),
-                "至少一个 boot/boot_a/boot_b 节点存在；基础模式不读取分区内容", 95);
-        if (unavailable > 0) return suspicious(start, "Boot 分区节点探针不可用", evidence.toString(),
-                "存在性输入未完整读取", 82);
-        return suspicious(start, "未观察到常用 Boot 分区节点", evidence.toString(),
-                "设备可能使用不同 by-name 路径；路径缺失语义尚未闭合", 88);
+                "至少一个 boot/boot_a/boot_b 节点存在；基础模式不读取分区内容");
+        if (unavailable > 0) return unknown(start, "Boot 分区节点探针不可用", evidence.toString(),
+                "存在性输入未完整读取");
+        return unknown(start, "未观察到常用 Boot 分区节点", evidence.toString(),
+                "可能存在路径差异或访问受限，不能说明分区异常");
     }
 }

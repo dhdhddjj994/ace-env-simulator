@@ -52,6 +52,7 @@ public final class MainActivity extends AppCompatActivity {
     private final List<DetectionResult> allResults = new ArrayList<>();
     private DetectionResultAdapter adapter;
     private ReportRepository.Mode mode;
+    private int currentFilter;
     private File reportFile;
     private File decodedDirectory;
     private boolean scanRunning;
@@ -82,6 +83,8 @@ public final class MainActivity extends AppCompatActivity {
         binding.backButton.setOnClickListener(v -> showHome());
         binding.filterAll.setOnClickListener(v -> applyFilter(0));
         binding.filterRisk.setOnClickListener(v -> applyFilter(1));
+        binding.filterUnknown.setOnClickListener(v -> applyFilter(3));
+        binding.filterSuspicious.setOnClickListener(v -> applyFilter(4));
         binding.filterPass.setOnClickListener(v -> applyFilter(2));
         binding.exportButton.setOnClickListener(v -> exportReport());
         binding.aboutVersionLabel.setOnClickListener(v -> showAbout());
@@ -112,8 +115,7 @@ public final class MainActivity extends AppCompatActivity {
         activeTask = worker.submit(() -> {
             List<DetectionResult> results = new SequentialDetectionRunner().run(getApplicationContext(), checks,
                     (completed, total, result) -> runOnUiThread(() -> { if (generation == scanGeneration) addProgress(result, "正在执行 " + completed + " / " + total, completed, total); }));
-            List<DetectionResult> interpreted = BasicResultInterpreter.appendSummaries(results);
-            runOnUiThread(() -> { if (generation == scanGeneration) finishScan(interpreted); });
+            runOnUiThread(() -> { if (generation == scanGeneration) finishScan(results); });
         });
     }
 
@@ -245,9 +247,13 @@ public final class MainActivity extends AppCompatActivity {
         binding.advancedPipeline.setVisibility(advanced ? View.VISIBLE : View.GONE);
         binding.summaryBar.setBackgroundResource(advanced ? R.drawable.bg_card_primary : R.drawable.bg_card);
         binding.progress.setIndicatorColor(getColor(advanced ? R.color.primary : R.color.primary));
+        currentFilter = 0;
+        binding.filterUnknown.setVisibility(advanced ? View.GONE : View.VISIBLE);
+        binding.filterSuspicious.setVisibility(advanced ? View.GONE : View.VISIBLE);
         binding.filterAll.setText("全部");
         binding.filterRisk.setText(advanced ? "异常" : "风险");
         binding.filterPass.setText(advanced ? "正常" : "通过");
+        applyFilter(0);
         binding.modeTitle.setText(title); binding.stageText.setText(stage);
         binding.summaryTitle.setText(advanced ? "正在生成报告" : "检测进行中");
         binding.summaryDetail.setText(advanced ? "先呈现内存扫描结果，再呈现文件解密结果" : "所有项目都会执行，不因前项命中而停止");
@@ -263,10 +269,9 @@ public final class MainActivity extends AppCompatActivity {
         boolean exists = false;
         for (DetectionResult current : allResults) if (current.id.equals(result.id)) { exists = true; break; }
         if (!exists) allResults.add(result);
-        adapter.submitItems(buildListItems(allResults, mode));
+        applyFilter(currentFilter);
         binding.stageText.setText(stage);
         binding.progress.setMax(Math.max(1, total)); binding.progress.setProgress(Math.min(completed, Math.max(1, total)), true);
-        binding.resultCountLabel.setText(allResults.size() + " 项");
         binding.resultList.scrollToPosition(Math.max(0, adapter.getItemCount() - 1));
         updateSummary(false);
     }
@@ -274,12 +279,11 @@ public final class MainActivity extends AppCompatActivity {
     private void finishScan(List<DetectionResult> results) {
         allResults.clear();
         for (DetectionResult r : results) if (!isFilteredOut(r)) allResults.add(r);
-        adapter.submitItems(buildListItems(allResults, mode));
         scanRunning = false;
+        applyFilter(currentFilter);
         binding.stageText.setText(mode == ReportRepository.Mode.ADVANCED
                 ? "扫描完成 · 点击任一项查看原始内容与解释" : "检测完成 · 点击任一结果查看证据");
         binding.progress.setMax(1); binding.progress.setProgress(1, true); binding.exportButton.setEnabled(true);
-        binding.resultCountLabel.setText(allResults.size() + " 项");
         updateSummary(true);
         if (mode == ReportRepository.Mode.ADVANCED) saveAdvancedReportAsync();
     }
@@ -320,14 +324,12 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void updateSummary(boolean complete) {
-        int pass = 0, suspicious = 0, risk = 0;
-        for (DetectionResult result : allResults) {
-            if (result.status == DetectionStatus.PASS) pass++;
-            else if (result.status == DetectionStatus.RISK) risk++;
-            else suspicious++;
-        }
         int verdictDotRes = R.drawable.bg_dot_neutral;
         if (mode == ReportRepository.Mode.ADVANCED) {
+            int suspicious = 0;
+            for (DetectionResult result : allResults) {
+                if (result.status == DetectionStatus.SUSPICIOUS) suspicious++;
+            }
             int memFindings = 0, fileFindings = 0, memTotal = 0, fileTotal = 0;
             for (DetectionResult r : allResults) {
                 if (r.id.startsWith("advanced.memscan")) {
@@ -361,31 +363,43 @@ public final class MainActivity extends AppCompatActivity {
             binding.verdictIndicator.setBackgroundResource(verdictDotRes);
             return;
         }
-        if (!complete) {
-            binding.summaryTitle.setText("已完成 " + allResults.size() + " 项");
-            verdictDotRes = R.drawable.bg_dot_warning;
-        } else if (risk > 0) {
-            binding.summaryTitle.setText("设备存在明确风险信号");
-            verdictDotRes = R.drawable.bg_dot_danger;
-        } else if (suspicious > 0) {
-            binding.summaryTitle.setText("设备存在未决环境信号");
-            verdictDotRes = R.drawable.bg_dot_warning;
-        } else {
-            binding.summaryTitle.setText("设备环境正常");
-            verdictDotRes = R.drawable.bg_dot_success;
+        BasicResultInterpreter.Counts counts = BasicResultInterpreter.count(allResults);
+        binding.summaryTitle.setText(complete ? BasicResultInterpreter.rootVerdict(allResults)
+                : "已完成 " + counts.total() + " 项");
+        if (complete) {
+            switch (counts.status()) {
+                case RISK: verdictDotRes = R.drawable.bg_dot_danger; break;
+                case SUSPICIOUS: verdictDotRes = R.drawable.bg_dot_warning; break;
+                case PASS: verdictDotRes = R.drawable.bg_dot_success; break;
+                case UNKNOWN: break;
+            }
         }
-        binding.summaryDetail.setText("通过 " + pass + " · 可疑 " + suspicious + " · 风险 " + risk);
+        binding.summaryDetail.setText("全部检查  " + counts.describe());
         binding.verdictIndicator.setBackgroundResource(verdictDotRes);
     }
 
     private void applyFilter(int filter) {
+        currentFilter = filter;
+        View[] chips = {binding.filterAll, binding.filterRisk, binding.filterPass,
+                binding.filterUnknown, binding.filterSuspicious};
+        for (int i = 0; i < chips.length; i++) {
+            chips[i].setSelected(i == filter);
+            chips[i].setBackgroundTintList(android.content.res.ColorStateList.valueOf(
+                    i == filter ? getColor(R.color.stroke) : Color.TRANSPARENT));
+        }
         List<DetectionResult> filtered = new ArrayList<>();
         for (DetectionResult r : allResults) {
             if (filter == 0) filtered.add(r);
             else if (filter == 1 && r.status == DetectionStatus.RISK) filtered.add(r);
             else if (filter == 2 && r.status == DetectionStatus.PASS) filtered.add(r);
+            else if (filter == 3 && r.status == DetectionStatus.UNKNOWN) filtered.add(r);
+            else if (filter == 4 && r.status == DetectionStatus.SUSPICIOUS) filtered.add(r);
         }
-        adapter.submitItems(buildListItems(filtered, mode));
+        List<ListItem> items = buildListItems(filtered, mode);
+        if (items.isEmpty() && filter != 0 && !scanRunning) {
+            items.add(new SectionItem("没有符合筛选条件的项目", "0 项", R.color.text_secondary));
+        }
+        adapter.submitItems(items);
         binding.resultCountLabel.setText(filtered.size() + " 项");
     }
 
@@ -448,6 +462,10 @@ public final class MainActivity extends AppCompatActivity {
         ScrollView scroll = content.findViewById(R.id.detailScroll);
         Button close = content.findViewById(R.id.detailClose);
         boolean advanced = mode == ReportRepository.Mode.ADVANCED;
+        if (!advanced) {
+            ((TextView) content.findViewById(R.id.rawHeading)).setText(R.string.basic_evidence);
+            ((TextView) content.findViewById(R.id.explanationHeading)).setText(R.string.basic_rule);
+        }
         eyebrow.setText(advanced ? result.category.toUpperCase(Locale.ROOT) : "检 测 项");
         title.setText(result.title);
         String statusLabel = advanced
@@ -457,6 +475,7 @@ public final class MainActivity extends AppCompatActivity {
         status.setText(statusLabel);
         status.setTextColor(result.status == DetectionStatus.RISK ? getColor(R.color.danger)
                 : result.status == DetectionStatus.SUSPICIOUS ? getColor(R.color.warning)
+                : result.status == DetectionStatus.UNKNOWN ? getColor(R.color.text_secondary)
                 : getColor(R.color.success));
         DetailContent detail = buildDetailContent(result, advanced);
         rawContent.setText(detail.raw);
@@ -486,11 +505,7 @@ public final class MainActivity extends AppCompatActivity {
         if (advanced) {
             return new DetailContent(advancedRawContent(result), advancedExplanation(result));
         }
-        return new DetailContent(
-                "检测详情（检查的路径 / 属性 / 系统调用）\n" + result.evidence +
-                "\n\n模拟判定\n" + result.summary +
-                "\n\nACE 判定标准\n" + result.rule +
-                "\n\n证据置信度\n" + result.confidence + "%\n\n耗时\n" + result.durationMs + " ms",
+        return new DetailContent(result.evidence + "\n\n耗时 " + result.durationMs + " ms",
                 basicExplanation(result));
     }
 
@@ -634,39 +649,15 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private static String basicExplanation(DetectionResult result) {
-        return "检测项目\n" + result.title + "\n\n"
-                + "模拟结果\n" + result.status.label + " · " + result.summary + "\n\n"
-                + "对用户环境的最终影响\n" + basicImpact(result) + "\n\n"
-                + "ACE 判定依据\n" + result.rule + "\n\n"
-                + "置信度\n" + result.confidence + "%\n\n"
-                + "说明\n本项 100% 还原 ACE SDK 对客户端环境的探测步骤，不读取目标进程内存，"
-                + "仅在本地复现游戏运行时 ACE 会执行的检查逻辑并给出等同判定。";
-    }
-
-    private static String basicImpact(DetectionResult result) {
-        if (result.status == DetectionStatus.RISK) {
-            if (result.id.startsWith("root.")) return "若游戏 ACE 此时扫描，本机 Root 状态将被判定为命中，"
-                    + "可能触发风控等级提升、坐标异常标记或限制对局匹配。";
-            if (result.id.startsWith("emulator.") || result.id.startsWith("virtual.") || result.id.startsWith("cloud."))
-                return "若游戏 ACE 此时扫描，本机将被识别为模拟器/云手机/虚拟环境，"
-                    + "可能导致账号被标记为非真机环境并限制功能。";
-            if (result.id.startsWith("boot.") || result.id.startsWith("oem.") || result.id.startsWith("verifiedboot."))
-                return "若游戏 ACE 此时扫描，BL 解锁或 Verified Boot 异常将被上报，"
-                    + "可能影响设备可信度评级。";
-            if (result.id.startsWith("dev.") || result.id.startsWith("adb."))
-                return "若游戏 ACE 此时扫描，开发者模式或 ADB 调试状态将被记录，"
-                    + "可能被视为调试环境并降低设备信任分。";
-            if (result.id.startsWith("risk.") || result.id.startsWith("dual."))
-                return "若游戏 ACE 此时扫描，风险应用或多开环境将被检出，"
-                    + "可能触发应用列表上报与对应风控策略。";
-            return "若游戏 ACE 此时扫描，该项将被判定为风险并参与综合设备分类。";
+        String scope;
+        switch (result.status) {
+            case RISK: scope = "该项存在明确风险信号。请核对证据及所属类别，环境风险不能直接证明已取得 Root。"; break;
+            case SUSPICIOUS: scope = "发现需要核实的线索，单项不足以判定 Root。"; break;
+            case UNKNOWN: scope = "当前信息不足，独立列为未知，不计入风险或通过。"; break;
+            default: scope = "通过仅覆盖这次实际完成的检查。";
         }
-        if (result.status == DetectionStatus.SUSPICIOUS) {
-            return "当前信号未决：ACE 可能继续在运行时补充探测后再做最终判定。"
-                    + "建议消除可疑来源后再进入对局，避免被标记为待确认环境。";
-        }
-        return "该项未发现明确异常，ACE 在对应检查项上不会产生命中信号，"
-                + "不构成本机环境的风险证据。";
+        return result.summary + "\n\n本地规则\n" + result.rule + "\n\n" + scope
+                + "\n检测结果不能预测游戏的加密、上报或处罚。";
     }
 
     private static String purposeForFile(String name) {
@@ -792,13 +783,14 @@ public final class MainActivity extends AppCompatActivity {
         TextView explanation = content.findViewById(R.id.detailExplanation);
         ScrollView scroll = content.findViewById(R.id.detailScroll);
         Button close = content.findViewById(R.id.detailClose);
+        ((TextView) content.findViewById(R.id.rawHeading)).setText(R.string.about_history);
+        ((TextView) content.findViewById(R.id.explanationHeading)).setText(R.string.about_scope);
         eyebrow.setText("关 于");
         title.setText(getString(R.string.app_name) + " " + getString(R.string.version));
         status.setText("更 新 日 志");
         status.setTextColor(getColor(R.color.primary));
         rawContent.setText(getString(R.string.about_changelog).replace("\\n", "\n"));
-        explanation.setText("本版本新增高级模式结果本地持久化、基础模式 100% 还原 ACE 真实客户端环境检测，"
-                + "并采用全新极简风自适应图标设计。");
+        explanation.setText("基础模式仅报告本机可验证的结果。未知项目不会增加风险数。");
         scroll.getLayoutParams().height = Math.min(getResources().getDisplayMetrics().heightPixels * 70 / 100,
                 (int) (720 * getResources().getDisplayMetrics().density));
         AlertDialog dialog = new AlertDialog.Builder(this).setView(content).create();

@@ -31,15 +31,18 @@ public final class RiskPackageProcessCheck extends BaseCheck {
     @Override public DetectionResult run(Context context) {
         long start = System.nanoTime();
         List<String> hits = new ArrayList<>();
-        for (String pkg : CheckSupport.visiblePackages(context)) {
+        List<String> packages = CheckSupport.visiblePackages(context);
+        List<String> processes = CheckSupport.readableProcCmdlines();
+        for (String pkg : packages) {
             for (String rule : RULES) if (pkg.equals(rule)) hits.add("package:" + pkg);
         }
-        for (String process : CheckSupport.readableProcCmdlines()) {
-            for (String rule : RULES) if (process.contains(rule)) hits.add("process:" + process);
+        for (String process : processes) {
+            for (String rule : RULES) if (process.equals(rule) || process.startsWith(rule + ":")) hits.add("process:" + process);
         }
-        if (!hits.isEmpty()) return risk(start, "可见包或进程命中风险规则", String.join("\n", hits),
-                "PackageManager 按规则包名精确查询；/proc/PID/cmdline 按目标 strstr 语义做子串匹配", 88);
-        return suspicious(start, "未命中静态子集，但可见性和动态规则不完整", "可见包数=" + CheckSupport.visiblePackages(context).size() +
-                "；已执行 64 项 ELF 静态表，comm.dat 动态扩展规则未知", "目标同样受 Android 包/进程可见性约束；未决单独展示", 92);
+        String rule = "只匹配可见包名和同名进程或其子进程，出现工具包名不能证明 Root 或违规行为。";
+        String counts = "可见包数=" + packages.size() + "\n可读进程数=" + processes.size() + "\n静态规则数=" + RULES.length;
+        if (!hits.isEmpty()) return suspicious(start, "发现列表中的应用或进程", counts + "\n" + String.join("\n", hits), rule);
+        if (packages.isEmpty() || processes.isEmpty()) return unknown(start, "应用或进程列表不可读", counts, rule);
+        return pass(start, "可见范围内未命中静态规则", counts, rule);
     }
 }

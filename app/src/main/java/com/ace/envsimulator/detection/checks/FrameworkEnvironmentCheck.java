@@ -15,12 +15,14 @@ public final class FrameworkEnvironmentCheck extends BaseCheck {
     @Override public DetectionResult run(Context context) {
         long start = System.nanoTime();
         List<String> hits = new ArrayList<>();
-        for (String pkg : CheckSupport.visiblePackages(context))
+        List<String> packages = CheckSupport.visiblePackages(context);
+        for (String pkg : packages)
             for (String rule : PACKAGES) if (pkg.equals(rule)) hits.add("package:" + pkg);
         for (String path : FILES) if (NativeProbe.pathExists(path) == 1) hits.add("file:" + path);
-        if (!hits.isEmpty()) return risk(start, "发现 Hook/Frida 环境制品", String.join("\n", hits),
-                "仅实现环境文件/包输入；按范围不检查目标自身是否被注入或附加", 96);
+        if (!hits.isEmpty()) return suspicious(start, "发现 Hook/Frida 环境制品", String.join("\n", hits),
+                "仅实现环境文件/包输入；按范围不检查目标自身是否被注入或附加");
+        if (packages.isEmpty()) return unknown(start, "应用列表不可用", "可见包数=0", "无法完整核对公开制品");
         return pass(start, "未发现公开的 Hook/Frida 环境制品", "已检查 1 个包和 5 个公开路径",
-                "目标进程 maps/栈/线程检测不纳入本应用的环境范围", 92);
+                "目标进程 maps/栈/线程检测不纳入本应用的环境范围");
     }
 }

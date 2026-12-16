@@ -2,20 +2,25 @@ package com.ace.envsimulator.detection.checks;
 
 import android.content.Context;
 import com.ace.envsimulator.detection.CheckSupport;
+import java.util.Locale;
 import com.ace.envsimulator.model.DetectionResult;
 
 public final class VerifiedBootCheck extends BaseCheck {
     public VerifiedBootCheck() { super("verified.boot", "启动可信度", "Verified Boot 状态"); }
+
     @Override public DetectionResult run(Context context) {
-        long start = System.nanoTime();
-        String state = CheckSupport.getProp("ro.boot.verifiedbootstate");
-        String verity = CheckSupport.getProp("ro.boot.veritymode");
-        String evidence = "ro.boot.verifiedbootstate=" + value(state) + "\nro.boot.veritymode=" + value(verity);
-        if (!state.isEmpty() && !"green".equalsIgnoreCase(state)) return risk(start, "Verified Boot 不是 green", evidence,
-                "已恢复的原生分支将非 green 作为异常信号", 96);
-        if (state.isEmpty()) return suspicious(start, "Verified Boot 属性缺失", evidence,
-                "设备画像的未知值处理尚未闭合", 82);
-        return pass(start, "Verified Boot 为 green", evidence, "ro.boot.verifiedbootstate==green", 96);
+        return evaluate(System.nanoTime(), CheckSupport.getProp("ro.boot.verifiedbootstate"),
+                CheckSupport.getProp("ro.boot.veritymode"));
     }
-    private String value(String v) { return v.isEmpty() ? "<empty>" : v; }
+
+    DetectionResult evaluate(long start, String state, String verity) {
+        String evidence = "ro.boot.verifiedbootstate=" + state + "\nro.boot.veritymode=" + verity;
+        String rule = "按 Android 启动状态解释，veritymode 仅供参考。启动状态不能证明 Root。";
+        switch (state.toLowerCase(Locale.ROOT)) {
+            case "green": return pass(start, "启动验证通过，使用设备内置信任根", evidence, rule);
+            case "yellow": return suspicious(start, "启动锁已锁定，使用自定义信任根", evidence, rule);
+            case "orange": return risk(start, "启动状态报告设备已解锁", evidence, rule);
+            default: return unknown(start, "启动状态缺失或不符合标准取值", evidence, rule);
+        }
+    }
 }

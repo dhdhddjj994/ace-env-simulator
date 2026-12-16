@@ -21,12 +21,15 @@ public final class JavaRootCheck extends BaseCheck {
         List<String> hits = new ArrayList<>();
         for (String path : paths) if (new File(path).exists()) hits.add(path);
         boolean testKeys = Build.TAGS != null && Build.TAGS.contains("test-keys");
-        String evidence = "Build.TAGS=" + Build.TAGS + "\n命中路径=" + (hits.isEmpty() ? "无" : String.join(", ", hits)) +
-                "\n逆向链=classes.dex 0x96D8BC -> DeviceInfoHelper.<init> 0x96C786 -> " +
-                "GPMNativeHelper.initNativeDeviceInfo 0x96C812 -> libGPM 0x86710 [device+0x1624] -> 0x94BE4 序列化";
-        if (!hits.isEmpty() || testKeys) return risk(start, "Java Root 证据码将大于 0", evidence,
-                "19 个 SU_FILES 命中计数；无路径命中后 test-keys 返回 100", 97);
-        return pass(start, "Java Root 证据码为 0", evidence,
-                "19 个 SU_FILES 均未命中且 Build.TAGS 不含 test-keys", 97);
+        String evidence = "Build.TAGS=" + Build.TAGS + "\n命中路径=" + (hits.isEmpty() ? "无" : String.join(", ", hits));
+        for (String path : hits) {
+            if (path.endsWith("/su") || path.endsWith("/daemonsu"))
+                return risk(start, "发现 su 相关文件，未执行提权", evidence, "固定路径存在，不验证是否可执行");
+        }
+        if (!hits.isEmpty()) return suspicious(start, "发现相关工具文件，无法确认权限", evidence, "工具可见不能证明已授权");
+        if (testKeys) return suspicious(start, "系统使用测试签名", evidence, "测试签名属于构建线索，不能确认 Root");
+        if (Build.TAGS == null || Build.TAGS.trim().isEmpty() || Build.UNKNOWN.equals(Build.TAGS))
+            return unknown(start, "构建标签不可用", evidence, "未发现可见文件，缺少签名标签");
+        return pass(start, "未发现可见文件或测试签名", evidence, "检查 19 个路径和 Build.TAGS");
     }
 }

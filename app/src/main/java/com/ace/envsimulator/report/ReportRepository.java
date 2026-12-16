@@ -5,6 +5,7 @@ import android.content.Intent;
 import androidx.core.content.FileProvider;
 import com.ace.envsimulator.BuildConfig;
 import com.ace.envsimulator.detection.CheckSupport;
+import com.ace.envsimulator.detection.BasicResultInterpreter;
 import com.ace.envsimulator.model.DetectionResult;
 import java.io.File;
 import java.io.FileInputStream;
@@ -37,18 +38,26 @@ public final class ReportRepository {
                 .append("设备：").append(CheckSupport.deviceLine()).append('\n')
                 .append("生成时间：").append(new Date()).append('\n')
                 .append(mode == Mode.BASIC
-                        ? "判定口径：明确命中为风险；未恢复的动态配置、字段语义或不可见输入按可疑风险展示。\n"
+                        ? "未知表示数据不足，可疑表示有待核实的线索。环境风险与 Root 分开判断，统计仅含独立检查。\n"
                         : "报告说明：这里直接列出读到的文件和发现内容；完整原始文件与解密文件在报告压缩包内。\n");
         if (mode == Mode.ADVANCED) text.append("高级模式不重复基础检测；规则覆盖范围、本机观察值和最终上报分开列出。\n");
         text.append("\n");
         List<DetectionResult> reportResults = mode == Mode.ADVANCED ? advancedReportResults(results) : results;
-        int pass = 0, suspicious = 0, risk = 0;
-        for (DetectionResult result : reportResults) {
-            switch (result.status) { case PASS: pass++; break; case SUSPICIOUS: suspicious++; break; case RISK: risk++; break; }
-        }
         text.append("汇总：总项=").append(reportResults.size());
-        if (mode == Mode.ADVANCED) text.append(" 已读取=").append(pass).append(" 需要确认=").append(suspicious).append(" 已发现=").append(risk);
-        else text.append(" 通过=").append(pass).append(" 可疑=").append(suspicious).append(" 风险=").append(risk);
+        if (mode == Mode.BASIC) {
+            text.append("  ").append(BasicResultInterpreter.count(reportResults).describe())
+                    .append("\nRoot 结论：").append(BasicResultInterpreter.rootVerdict(reportResults));
+        } else {
+            int pass = 0, pending = 0, risk = 0;
+            for (DetectionResult result : reportResults) {
+                switch (result.status) {
+                    case PASS: pass++; break;
+                    case RISK: risk++; break;
+                    default: pending++;
+                }
+            }
+            text.append(" 已读取=").append(pass).append(" 需要确认=").append(pending).append(" 已发现=").append(risk);
+        }
         text.append("\n\n");
         for (int i = 0; i < reportResults.size(); i++) {
             DetectionResult result = reportResults.get(i);
@@ -62,7 +71,6 @@ public final class ReportRepository {
             if (mode == Mode.ADVANCED) text.append("扫描与判定：\n").append(result.evidence).append("\n\n");
             else text.append("证据：\n").append(result.evidence).append('\n')
                     .append("规则：").append(result.rule).append('\n')
-                    .append("置信度：").append(result.confidence).append("%\n")
                     .append("耗时：").append(result.durationMs).append(" ms\n\n");
         }
         try (FileOutputStream out = new FileOutputStream(file)) {

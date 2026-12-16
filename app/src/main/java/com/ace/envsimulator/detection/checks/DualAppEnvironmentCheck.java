@@ -17,12 +17,14 @@ public final class DualAppEnvironmentCheck extends BaseCheck {
     @Override public DetectionResult run(Context context) {
         long start = System.nanoTime();
         List<String> hits = new ArrayList<>();
-        for (String installed : CheckSupport.visiblePackages(context))
+        List<String> packages = CheckSupport.visiblePackages(context);
+        if (packages.isEmpty()) return unknown(start, "应用列表不可用", "可见包数=0", "枚举失败时无法判断");
+        for (String installed : packages)
             for (String host : HOSTS) if (installed.equals(host)) hits.add(host);
         if (!hits.isEmpty()) return suspicious(start, "发现双开/虚拟空间宿主包候选，组合谓词尚未闭合",
                 String.join("\n", hits) + "\n仅宿主包存在不等于目标的‘宿主包 + Stub 类’组合命中。",
-                "已恢复 21 组宿主包输入；Stub Activity/Manager、UID 与文件一致性必须共同核对", 99);
-        return suspicious(start, "未发现可见宿主包，Stub 类与 UID 组合谓词仍依赖目标进程上下文",
-                "已检查 21 个宿主包；Android 包可见性可能形成假阴性", "不扫描游戏自身完整性，仅观察客户端环境", 88);
+                "已恢复 21 组宿主包输入；Stub Activity/Manager、UID 与文件一致性必须共同核对");
+        return pass(start, "可见范围内未发现已知宿主包",
+                "已检查 21 个宿主包；Android 包可见性可能形成假阴性", "不扫描游戏自身完整性，仅观察客户端环境");
     }
 }

@@ -115,7 +115,7 @@ public final class DetectionResultAdapter extends RecyclerView.Adapter<RecyclerV
         }
         void bind(DetectionResult result, boolean advanced, View.OnClickListener click) {
             title.setText(result.title);
-            category.setText(advanced ? result.category : result.category + " · 置信度 " + result.confidence + "%");
+            category.setText(result.category);
             summary.setText(result.summary);
             status.setText(advanced
                     ? result.status == DetectionStatus.PASS ? "已读取"
@@ -126,6 +126,9 @@ public final class DetectionResultAdapter extends RecyclerView.Adapter<RecyclerV
             if (result.status == DetectionStatus.PASS) {
                 dotRes = advanced ? R.drawable.bg_dot_neutral : R.drawable.bg_dot_success;
                 statusColorRes = advanced ? R.color.text_secondary : R.color.success;
+            } else if (result.status == DetectionStatus.UNKNOWN) {
+                dotRes = R.drawable.bg_dot_neutral;
+                statusColorRes = R.color.text_secondary;
             } else if (result.status == DetectionStatus.RISK) {
                 dotRes = R.drawable.bg_dot_danger;
                 statusColorRes = R.color.danger;

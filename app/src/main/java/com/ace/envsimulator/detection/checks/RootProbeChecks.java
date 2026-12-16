@@ -39,34 +39,33 @@ public final class RootProbeChecks {
             @Override public DetectionResult run(Context context) throws Exception {
                 long start = System.nanoTime();
                 ProbeValue value = body.run(context);
-                boolean runtimeGateUnknown = slot == 10 || slot == 12 || slot == 13;
-                if (runtimeGateUnknown && value.state == State.SAFE) {
-                    value = unknown("本地探针未命中，但目标运行时配置门状态未知",
-                            value.evidence + "\n对应配置门未从目标 comm.dat 的实际值中闭合，不能据此声明 ACE 已判定通过。", 99);
-                }
                 long elapsed = (System.nanoTime() - start) / 1_000_000L;
-                String rule = "libtersafe SHA-256 dc924a69…c50d3a / ACE_RunRootDetectorChain 槽 " + slot;
+                String rule = "本地 Root 环境检查 " + slot + "，仅覆盖当前应用的可见范围";
+                if (value.state == State.WEAK) {
+                    return DetectionResult.suspicious(id(), CATEGORY, title(), value.summary, value.evidence,
+                            rule, 0, elapsed);
+                }
                 if (value.state == State.HIT) {
-                    return DetectionResult.risk(id(), CATEGORY, title(), value.summary, value.evidence, rule, value.confidence, elapsed);
+                    return DetectionResult.risk(id(), CATEGORY, title(), value.summary, value.evidence, rule, 0, elapsed);
                 }
                 if (value.state == State.UNKNOWN) {
-                    return DetectionResult.suspicious(id(), CATEGORY, title(), value.summary, value.evidence, rule, value.confidence, elapsed);
+                    return DetectionResult.unknown(id(), CATEGORY, title(), value.summary, value.evidence, rule, elapsed);
                 }
-                return DetectionResult.pass(id(), CATEGORY, title(), value.summary, value.evidence, rule, value.confidence, elapsed);
+                return DetectionResult.pass(id(), CATEGORY, title(), value.summary, value.evidence, rule, 0, elapsed);
             }
         };
     }
 
     private static ProbeValue pathSu(Context context) {
         String path = System.getenv("PATH");
-        if (path == null || path.isEmpty()) return unknown("PATH 不可读", "ACE 对 PATH 按冒号逐项扫描；本次没有取得值", 70);
+        if (path == null || path.isEmpty()) return unknown("PATH 不可读", "ACE 对 PATH 按冒号逐项扫描；本次没有取得值");
         List<String> hits = new ArrayList<>();
         for (String dir : path.split(":")) {
             File target = new File(dir, "su");
             if (exists(target.getAbsolutePath())) hits.add(target.getAbsolutePath());
         }
-        return hits.isEmpty() ? safe("PATH 中没有可见的 su", "PATH=" + path, 98)
-                : hit("PATH 中发现 su", String.join("\n", hits), 99);
+        return hits.isEmpty() ? safe("PATH 中没有可见的 su", "PATH=" + path)
+                : hit("PATH 中发现 su", String.join("\n", hits));
     }
 
     private static ProbeValue fixedSu(Context context) {
@@ -78,8 +77,8 @@ public final class RootProbeChecks {
             File target = new File(dir, "su");
             if (exists(target.getAbsolutePath())) hits.add(target.getAbsolutePath());
         }
-        return hits.isEmpty() ? safe("14 个固定目录均未发现可见 su", "已逐项检查：" + String.join(", ", dirs), 98)
-                : hit("固定目录发现 su", String.join("\n", hits), 99);
+        return hits.isEmpty() ? safe("14 个固定目录均未发现可见 su", "已逐项检查：" + String.join(", ", dirs))
+                : hit("固定目录发现 su", String.join("\n", hits));
     }
 
     private static ProbeValue rootArtifacts(Context context) {
@@ -100,20 +99,21 @@ public final class RootProbeChecks {
         String[] packages = {"com.topjohnwu.magisk", "me.weishu.kernelsu", "com.rifsxd.ksunext", "me.bmax.apatch"};
         List<String> visible = com.ace.envsimulator.detection.CheckSupport.visiblePackages(context);
         for (String rule : packages) if (visible.contains(rule)) hits.add("package:" + rule);
-        if (!hits.isEmpty()) return hit("发现 Root 管理器或系统制品", String.join("\n", hits), 99);
-        return unknown("公开制品未命中，私有目录可见性不足", "已执行全部 " + paths.length +
-                " 个路径和 " + packages.length + " 个包名；普通 UID 对 /data/adb 和其他包私有目录可能不可见", 96);
+        if (!hits.isEmpty()) return weak("发现 Root 管理器或相关路径，未验证权限", String.join("\n", hits));
+        if (visible.isEmpty()) return unknown("应用列表不可用", "未读取到可见包");
+        return safe("可见范围内未发现 Root 管理器或相关路径", "已执行全部 " + paths.length +
+                " 个路径和 " + packages.length + " 个包名；普通 UID 对 /data/adb 和其他包私有目录可能不可见");
     }
 
     private static ProbeValue dynamicRootPaths(Context context) {
-        return unknown("动态规则尚未取得", "探针要求运行时配置 root_ext_cnt/root_path_%d；静态样本不含下发值", 99);
+        return unknown("动态规则尚未取得", "探针要求运行时配置 root_ext_cnt/root_path_%d；静态样本不含下发值");
     }
 
     private static ProbeValue debuggable(Context context) {
         String value = CheckSupport.getProp("ro.debuggable");
-        if (value.isEmpty()) return unknown("ro.debuggable 读取为空", "getprop ro.debuggable 无输出", 85);
-        return "1".equals(value) ? hit("系统为可调试构建", "ro.debuggable=1", 99)
-                : safe("系统未标记为可调试构建", "ro.debuggable=" + value, 99);
+        if ("1".equals(value)) return weak("系统允许调试，不能据此确认 Root", "ro.debuggable=1");
+        if ("0".equals(value)) return safe("系统未标记为可调试构建", "ro.debuggable=0");
+        return unknown("调试属性缺失或格式未知", "ro.debuggable=" + value);
     }
 
     private static ProbeValue zygiskFiles(Context context) {
@@ -122,17 +122,17 @@ public final class RootProbeChecks {
                 "/system/lib64/libzygisk_injector.so"};
         List<String> hits = new ArrayList<>();
         for (String path : paths) if (exists(path)) hits.add(path);
-        return hits.isEmpty() ? safe("5 个加载器制品均未命中", String.join(", ", paths), 98)
-                : hit("发现 Zygisk 加载器制品", String.join("\n", hits), 99);
+        return hits.isEmpty() ? safe("5 个加载器制品均未命中", String.join(", ", paths))
+                : hit("发现 Zygisk 加载器制品", String.join("\n", hits));
     }
 
     private static ProbeValue nativeResult(int id, String label) {
         String raw = NativeProbe.run(id);
         String[] parts = raw.split("\\|", 2);
         String evidence = parts.length > 1 ? parts[1] : raw;
-        if (raw.startsWith("HIT|")) return hit("命中 " + label, evidence, 98);
-        if (raw.startsWith("SAFE|")) return safe("未命中 " + label, evidence, 98);
-        return unknown("原生探针未得到确定结果", evidence, 75);
+        if (raw.startsWith("HIT|")) return weak("发现需交叉验证的原生信号 " + label, evidence);
+        if (raw.startsWith("SAFE|")) return safe("未命中 " + label, evidence);
+        return unknown("原生探针未得到确定结果", evidence);
     }
 
     private static boolean exists(String path) {
@@ -140,14 +140,15 @@ public final class RootProbeChecks {
         return nativeValue >= 0 ? nativeValue == 1 : new File(path).exists();
     }
 
-    private enum State { SAFE, UNKNOWN, HIT }
+    private enum State { SAFE, UNKNOWN, WEAK, HIT }
     private static final class ProbeValue {
-        final State state; final String summary; final String evidence; final int confidence;
-        ProbeValue(State state, String summary, String evidence, int confidence) {
-            this.state = state; this.summary = summary; this.evidence = evidence; this.confidence = confidence;
+        final State state; final String summary; final String evidence;
+        ProbeValue(State state, String summary, String evidence) {
+            this.state = state; this.summary = summary; this.evidence = evidence;
         }
     }
-    private static ProbeValue safe(String s, String e, int c) { return new ProbeValue(State.SAFE, s, e, c); }
-    private static ProbeValue unknown(String s, String e, int c) { return new ProbeValue(State.UNKNOWN, s, e, c); }
-    private static ProbeValue hit(String s, String e, int c) { return new ProbeValue(State.HIT, s, e, c); }
+    private static ProbeValue safe(String s, String e) { return new ProbeValue(State.SAFE, s, e); }
+    private static ProbeValue unknown(String s, String e) { return new ProbeValue(State.UNKNOWN, s, e); }
+    private static ProbeValue weak(String s, String e) { return new ProbeValue(State.WEAK, s, e); }
+    private static ProbeValue hit(String s, String e) { return new ProbeValue(State.HIT, s, e); }
 }

@@ -10,10 +10,10 @@ public final class OemUnlockCheck extends BaseCheck {
         long start = System.nanoTime();
         String allowed = CheckSupport.getProp("sys.oem_unlock_allowed");
         String evidence = "sys.oem_unlock_allowed=" + (allowed.isEmpty() ? "<empty>" : allowed);
-        if (allowed.isEmpty()) return suspicious(start, "OEM 解锁输入未知", evidence,
-                "该输入已在设备画像出现，但精确风险谓词未闭合", 80);
+        if (!"0".equals(allowed) && !"1".equals(allowed)) return unknown(start, "OEM 解锁输入未知", evidence,
+                "属性缺失或取值无法识别");
         if ("1".equals(allowed)) return suspicious(start, "系统允许 OEM 解锁", evidence,
-                "允许解锁不等于已经解锁；作为画像风险信号保守展示", 80);
-        return pass(start, "系统未开放 OEM 解锁许可", evidence, "sys.oem_unlock_allowed==0", 85);
+                "解锁许可仅反映设置，实际状态另行检查");
+        return pass(start, "系统未开放 OEM 解锁许可", evidence, "sys.oem_unlock_allowed==0");
     }
 }
