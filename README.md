@@ -1,63 +1,23 @@
-# ACE 客户端环境检测模拟器
+# ACE 环境自检 v3.0
 
-本地化 ACE 反作弊 SDK 环境检测模拟工具，不对接任何外部服务器。
+Android 本机只读环境检查工具。启动后执行 31 项检查，无需 Root、ADB 授权、所有文件访问或网络权限。原有高级模式、提权入口、后台服务、原生探针和扫描器均已移除。
 
-## 功能概览
+## 使用
 
-### 基础模式 · v2.7
+1. 打开应用，查看 Root 结论和全部检查统计。点选「未完成」可查看每项具体原因。
+2. 可选开启「仅在前台每 20 秒复查动态项目」。每轮结束 20 秒后复查 7 项。离开页面停止复查，返回后按开关状态恢复。
+3. 点击「导出报告」生成本地 TXT 并打开系统分享面板。报告始终包含完整结果，无论当前筛选了哪些项目。分享前请检查设备指纹、路径及命中的包名。
 
-无需 Root，执行 34 项本机检查。顶部单独显示 Root 相关结论，下方统计所有检查，点选「风险」「可疑」「未知」「通过」查看证据。导出的 TXT 使用同一套统计，每项只计一次。
+Root 结论只汇总文件、管理器、可见进程和厂商 Root 属性。启动锁、补丁日期、应用名称和调试状态分别显示。检测范围受系统沙箱限制，未发现证据不能保证设备未被修改。
 
-- 仅发现 `/sys/bus/virtio` 时记录该目录，不会判为模拟器或 Root。
-- 区分启动锁、Verified Boot、系统调试属性、挂载选项和 Root 证据。权限不足或配置缺失时显示未知。
-- 新增系统构建、系统挂载、本应用调试状态及基础 APK 内 DEX 文件 CRC32 检查。
-- 基础模式不读取游戏内存，不能据此判断游戏加密、实际上传字段或账号处罚。
+详见[检测原理与限制说明](docs/检测原理与限制说明.md)。
 
-### 高级模式
+## 构建和测试
 
-需要 Root 权限。流程：自动启动游戏 → 持续扫描内存特征点（`/proc/[pid]/maps` + `process_vm_readv`）→ 用户手动结束 → 扫描 `ano_tmp` 目录并逐一解密。
+使用 JDK 17、Android SDK 34 和项目内 Gradle Wrapper。最低支持 Android 7.0（API 24）。
 
-支持的解密文件族：
-
-| 文件族 | 容器 | 解码方式 | 完整性校验 |
-|--------|------|----------|------------|
-| ano_rdp.dat | BE32 头 + XOR | ANO_KEY XOR | 32 位十六进制摘要 |
-| kvcache8.dat | LE32 头 | ANO_KEY XOR | CRC32 尾部校验 |
-| mrpcs_a_v.data | ZIP + XOR | [4,EOF) XOR 0x4F | LE32 CRC32 |
-| mrpcs_a_v_f.data | ZIP + XOR | [4,EOF) XOR 0x84 | LE32 CRC32 |
-| mpmc.dat | LE32 头 | 结构化字段 | CRC32 校验 |
-| comm.dat / comm.zip | XOR + ZIP | ANO_KEY XOR | 字段名校验 |
-| config2/3.dat.* | BE32 头 + XOR | ANO_KEY XOR | magic 校验 |
-| ano.ano3.dat | LE32 头 | 结构化字段 | 尾部 magic 校验 |
-| h_rcd.dat | LE32 头 | 固定字读取 | magic 校验 |
-| tersafe.update | 无容器 | 结构化字段 | magic 校验 |
-| ace_shell_db.dat | BE32 头 | 大端字读取 | magic 校验 |
-
-高级模式结果自动保存至 `/storage/emulated/0/ACE解密结果/ACE_Result_YYYY-MM-DD_HH-mm-ss.txt`。
-
-## 已知限制
-
-- 解密结果因设备而异，软件提供解码能力而非对明文内容的统一判定
-- 明文解读需人工或 AI 介入
-- 手动压缩包（ano_tmp.zip、ano_dfh.zip、大厅.zip、对局.zip、大厅前.zip）已自动跳过
-- 高级模式需 Root 权限，单轮总读取上限 64 MiB
-
-详见 [检测原理与限制说明](docs/检测原理与限制说明.md)。
-
-## 技术栈
-
-- Android (minSdk 24, targetSdk 34, compileSdk 34)
-- Java + AndroidX
-- Gradle 构建系统
-
-## 构建
-
-```bash
+```sh
 ./gradlew testDebugUnitTest lintDebug assembleDebug
 ```
 
-输出 APK 位于 `app/build/outputs/apk/debug/`。
-
-## 声明
-
-本工具仅用于环境检测模拟与安全研究，不修改目标进程内存，不对接外部服务器。
+Windows 下使用 `gradlew.bat`。测试包位于 `app/build/outputs/apk/debug/`。

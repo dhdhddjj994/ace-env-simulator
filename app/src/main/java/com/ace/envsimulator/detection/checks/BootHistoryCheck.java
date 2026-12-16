@@ -19,7 +19,7 @@ public final class BootHistoryCheck extends BaseCheck {
                 "\nBuild.TIME=" + Build.TIME;
         String rule = "只比对同一构建时间的秒值与毫秒值。启动原因与内核版本仅供参考。";
         if (!date.matches("[1-9][0-9]{0,11}") || Build.TIME <= 0)
-            return unknown(start, "无法核对构建时间", evidence, rule);
+            return unavailable(start, "无法核对构建时间", evidence, rule);
         if (Long.parseLong(date) != Build.TIME / 1000)
             return suspicious(start, "构建时间的两个读数不一致", evidence, rule);
         return pass(start, "构建时间读数一致", evidence, rule);

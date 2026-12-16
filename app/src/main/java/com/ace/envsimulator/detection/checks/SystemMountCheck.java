@@ -32,7 +32,7 @@ public final class SystemMountCheck extends BaseCheck {
             evidence.append(path).append(rw ? " rw\n" : " ro\n");
         }
         if (evidence.length() == 0)
-            return unknown(start, "没有可判读的独立系统挂载点", "挂载表受限或分区布局不同", RULE);
+            return unavailable(start, "没有可判读的独立系统挂载点", "挂载表受限或分区布局不同", RULE);
         if (writable) return suspicious(start, "系统挂载点包含读写选项", evidence.toString(), RULE);
         return pass(start, "已识别的系统挂载点均为只读", evidence.toString(), RULE);
     }

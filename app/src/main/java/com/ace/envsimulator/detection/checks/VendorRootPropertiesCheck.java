@@ -16,7 +16,7 @@ public final class VendorRootPropertiesCheck extends BaseCheck {
                     "bootisroot/deviceisroot 任一为 1 或 true");
         if (!("0".equals(boot) || "false".equalsIgnoreCase(boot)
                 || "0".equals(device) || "false".equalsIgnoreCase(device)))
-            return unknown(start, "未读到可识别的厂商 Root 标志", evidence, "可选厂商属性缺失时无法判断");
+            return unavailable(start, "厂商可选标志缺失或不可见", evidence, "可选厂商属性缺失时无法判断");
         return pass(start, "厂商启动属性未标记 Root", evidence,
                 "至少一项为 0/false，未读到阳性标志");
     }

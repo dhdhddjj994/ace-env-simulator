@@ -33,7 +33,7 @@ public final class FingerprintConsistencyCheck extends BaseCheck {
         if (generic) return suspicious(start, "主指纹为通用构建或存在测试签名", evidence.toString(), rule);
         if (system.isEmpty() || Build.UNKNOWN.equalsIgnoreCase(system) || Build.FINGERPRINT == null
                 || Build.UNKNOWN.equalsIgnoreCase(Build.FINGERPRINT))
-            return unknown(start, "缺少主系统指纹", evidence.toString(), rule);
+            return unavailable(start, "缺少主系统指纹", evidence.toString(), rule);
         if (!system.equals(Build.FINGERPRINT))
             return suspicious(start, "主系统指纹与应用读取的值不一致", evidence.toString(), rule);
         return pass(start, "主系统指纹的两个读数一致", evidence.toString(), rule);

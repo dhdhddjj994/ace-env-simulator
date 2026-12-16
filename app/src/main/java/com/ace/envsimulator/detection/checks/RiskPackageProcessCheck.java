@@ -33,6 +33,8 @@ public final class RiskPackageProcessCheck extends BaseCheck {
         List<String> hits = new ArrayList<>();
         List<String> packages = CheckSupport.visiblePackages(context);
         List<String> processes = CheckSupport.readableProcCmdlines();
+        processes = new ArrayList<>(processes);
+        processes.removeAll(java.util.Collections.singleton(context.getPackageName()));
         for (String pkg : packages) {
             for (String rule : RULES) if (pkg.equals(rule)) hits.add("package:" + pkg);
         }
@@ -42,7 +44,8 @@ public final class RiskPackageProcessCheck extends BaseCheck {
         String rule = "只匹配可见包名和同名进程或其子进程，出现工具包名不能证明 Root 或违规行为。";
         String counts = "可见包数=" + packages.size() + "\n可读进程数=" + processes.size() + "\n静态规则数=" + RULES.length;
         if (!hits.isEmpty()) return suspicious(start, "发现列表中的应用或进程", counts + "\n" + String.join("\n", hits), rule);
-        if (packages.isEmpty() || processes.isEmpty()) return unknown(start, "应用或进程列表不可读", counts, rule);
+        if (packages.isEmpty()) return restricted(start, "应用列表不可读", counts, rule);
+        if (processes.isEmpty()) return restricted(start, "可见包未匹配，其他进程名不可读", counts, rule);
         return pass(start, "可见范围内未命中静态规则", counts, rule);
     }
 }

@@ -26,9 +26,9 @@ public final class TargetAppIdentityCheck extends BaseCheck {
                 evidence.append("\nsignature[").append(i).append("].sha256=").append(CheckSupport.sha256(signatures[i].toByteArray()));
             return pass(start, "已读取目标包信息，未验证签名可信性", evidence.toString(),
                     "PackageManager signatures/installer 是画像输入；不与 KeyStore attestation 混用");
-        } catch (Exception e) {
-            return unknown(start, "目标包不可见、未安装或身份读取失败", "package=" + TARGET + "\n" + e.getClass().getSimpleName() + ": " + e.getMessage(),
-                    "采集可用性不等于设备风险");
+        } catch (PackageManager.NameNotFoundException e) {
+            return unavailable(start, "目标应用未安装或当前用户不可见", "package=" + TARGET,
+                    "目标包信息缺失与设备 Root 或厂商兼容性无关");
         }
     }
 }

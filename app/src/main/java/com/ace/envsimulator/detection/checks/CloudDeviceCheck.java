@@ -25,7 +25,7 @@ public final class CloudDeviceCheck extends BaseCheck {
             if (lower.contains("cloudmatrix") || lower.contains("cloudappengine") || lower.contains("cloudphone") ||
                     (!value.isEmpty() && key.contains("cloudAppEngine")) || "1".equals(value) && key.contains("cloud")) candidate = true;
         }
-        if (!readable) return unknown(start, "未读到相关属性", evidence.toString(), "缺少输入时无法判断");
+        if (!readable) return unavailable(start, "未读到相关属性", evidence.toString(), "缺少输入时无法判断");
         if (confirmed) return risk(start, "命中已闭合的 CloudMatrix 平台值", evidence.toString(),
                 "ro.vendor.platform == cloudmatrix1/2/3");
         if (candidate) return suspicious(start, "发现云机属性候选，值谓词与交叉条件尚未闭合", evidence.toString(),

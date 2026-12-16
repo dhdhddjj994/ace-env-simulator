@@ -24,6 +24,6 @@ public final class BootloaderCheck extends BaseCheck {
         if (unlocked) return risk(start, "启动锁属性显示已解锁", evidence, rule);
         if ("1".equals(flash) && "locked".equalsIgnoreCase(vbmeta))
             return pass(start, "两个启动锁属性均显示锁定", evidence, rule);
-        return unknown(start, "启动锁属性缺失或取值未知", evidence, rule);
+        return unavailable(start, "未读到完整的标准锁属性，请参照启动颜色", evidence, rule);
     }
 }

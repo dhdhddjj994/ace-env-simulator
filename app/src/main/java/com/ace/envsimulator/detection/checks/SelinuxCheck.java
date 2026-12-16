@@ -22,7 +22,9 @@ public final class SelinuxCheck extends BaseCheck {
             return risk(start, "SELinux 未处于 Enforcing", evidence, "enforce==0、Permissive 或 Disabled");
         if ("1".equals(enforce) || "Enforcing".equalsIgnoreCase(command))
             return pass(start, "SELinux 处于 Enforcing", evidence, "enforce==1 或 getenforce==Enforcing");
-        return unknown(start, "SELinux 状态不可确定", evidence, "未知值单独展示");
+        if (command.contains("Permission denied") || command.contains("Operation not permitted"))
+            return restricted(start, "系统拒绝普通应用读取全局 SELinux 模式", evidence, "拒绝访问不能推断为宽松模式");
+        return unavailable(start, "未获得有效的全局强制模式", evidence, "另列当前应用安全域");
     }
     private String value(String v) { return v.isEmpty() ? "<empty>" : v; }
 }

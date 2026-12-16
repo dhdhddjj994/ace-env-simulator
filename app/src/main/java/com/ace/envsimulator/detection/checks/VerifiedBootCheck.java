@@ -20,7 +20,8 @@ public final class VerifiedBootCheck extends BaseCheck {
             case "green": return pass(start, "启动验证通过，使用设备内置信任根", evidence, rule);
             case "yellow": return suspicious(start, "启动锁已锁定，使用自定义信任根", evidence, rule);
             case "orange": return risk(start, "启动状态报告设备已解锁", evidence, rule);
-            default: return unknown(start, "启动状态缺失或不符合标准取值", evidence, rule);
+            case "": return unavailable(start, "系统未返回启动颜色，可能未公开此属性", evidence, rule);
+            default: return unsupported(start, "启动颜色与本版规则不兼容", evidence, rule);
         }
     }
 }

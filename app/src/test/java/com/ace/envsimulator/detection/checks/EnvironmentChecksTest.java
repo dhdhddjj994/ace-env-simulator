@@ -3,6 +3,7 @@ package com.ace.envsimulator.detection.checks;
 import static com.ace.envsimulator.model.DetectionStatus.*;
 import static org.junit.Assert.*;
 import com.ace.envsimulator.detection.BasicDetectionCatalog;
+import com.ace.envsimulator.detection.ScanSession;
 import com.ace.envsimulator.detection.BasicResultInterpreter;
 import com.ace.envsimulator.detection.DetectionCheck;
 import com.ace.envsimulator.detection.SequentialDetectionRunner;
@@ -29,7 +30,6 @@ public class EnvironmentChecksTest {
                 Collections.singletonList("/sys/bus/virtio"), "Redmi user/release-keys");
         assertEquals(PASS, vm.status);
         assertTrue(vm.evidence.contains("/sys/bus/virtio"));
-        assertFalse(vm.riskSignal);
     }
 
     @Test public void api37GoogleEmulatorHasIndependentBuildMarkers() {
@@ -52,8 +52,8 @@ public class EnvironmentChecksTest {
         assertEquals(PASS, check.evaluate(start, "green", "enforcing").status);
         assertEquals(SUSPICIOUS, check.evaluate(start, "yellow", "restart").status);
         assertEquals(RISK, check.evaluate(start, "orange", "").status);
-        assertEquals(UNKNOWN, check.evaluate(start, "", "").status);
-        assertEquals(UNKNOWN, check.evaluate(start, "invalid", "eio").status);
+        assertEquals(UNAVAILABLE, check.evaluate(start, "", "").status);
+        assertEquals(UNSUPPORTED, check.evaluate(start, "invalid", "eio").status);
     }
 
     @Test public void lockDisagreementAndMissingProperties() {
@@ -61,23 +61,23 @@ public class EnvironmentChecksTest {
         assertEquals(PASS, check.evaluate(start, "1", "locked", "green").status);
         assertEquals(SUSPICIOUS, check.evaluate(start, "1", "unlocked", "orange").status);
         assertEquals(SUSPICIOUS, check.evaluate(start, "1", "locked", "orange").status);
-        assertEquals(UNKNOWN, check.evaluate(start, "", "locked", "").status);
-        assertEquals(UNKNOWN, check.evaluate(start, "invalid", "other", "").status);
+        assertEquals(UNAVAILABLE, check.evaluate(start, "", "locked", "").status);
+        assertEquals(UNAVAILABLE, check.evaluate(start, "invalid", "other", "").status);
         assertEquals(RISK, check.evaluate(start, "0", "unlocked", "orange").status);
     }
 
     @Test public void appSettingsMayBeRedacted() {
-        assertEquals(UNKNOWN, new DeveloperOptionsCheck().evaluate(start, 0).status);
+        assertEquals(RESTRICTED, new DeveloperOptionsCheck().evaluate(start, 0).status);
         AdbEnvironmentCheck adb = new AdbEnvironmentCheck();
-        assertEquals(UNKNOWN, adb.evaluate(start, 0, "", "").status);
-        assertEquals(UNKNOWN, adb.evaluate(start, -1, "", "5555").status);
+        assertEquals(RESTRICTED, adb.evaluate(start, 0, "", "").status);
+        assertEquals(RESTRICTED, adb.evaluate(start, -1, "", "5555").status);
         assertEquals(PASS, adb.evaluate(start, 0, "stopped", "").status);
         assertEquals(SUSPICIOUS, adb.evaluate(start, 0, "running", "").status);
     }
 
     @Test public void selinuxPermissionDeniedAndConflict() {
         SelinuxCheck check = new SelinuxCheck();
-        assertEquals(UNKNOWN, check.evaluate(start, "", "getenforce: Permission denied").status);
+        assertEquals(RESTRICTED, check.evaluate(start, "", "getenforce: Permission denied").status);
         assertEquals(SUSPICIOUS, check.evaluate(start, "1", "Permissive").status);
         assertEquals(RISK, check.evaluate(start, "", "Permissive").status);
         assertEquals(PASS, check.evaluate(start, "1", "").status);
@@ -92,10 +92,10 @@ public class EnvironmentChecksTest {
 
     @Test public void buildFlagsDoNotImplyRoot() {
         BuildSecurityCheck check = new BuildSecurityCheck();
-        assertEquals(PASS, check.evaluate(start, "1", "user", "[x86_64]").status);
-        assertEquals(UNKNOWN, check.evaluate(start, "", "user", "[]").status);
-        assertEquals(SUSPICIOUS, check.evaluate(start, "0", "eng", "[]").status);
-        assertEquals(SUSPICIOUS, check.evaluate(start, "1", "userdebug", "[]").status);
+        assertEquals(PASS, check.evaluate(start, "1", "user", "[x86_64]", "0", "release-keys").status);
+        assertEquals(UNAVAILABLE, check.evaluate(start, "", "user", "[]", "0", "release-keys").status);
+        assertEquals(SUSPICIOUS, check.evaluate(start, "0", "eng", "[]", "0", "release-keys").status);
+        assertEquals(SUSPICIOUS, check.evaluate(start, "1", "userdebug", "[]", "0", "release-keys").status);
     }
 
     @Test public void mountOptionsAreSeparateFromSuperblockOptions() {
@@ -104,28 +104,28 @@ public class EnvironmentChecksTest {
         String rw = "43 1 253:1 / /product rw,nodev - ext4 /dev/dm-2 ro\n";
         assertEquals(PASS, check.evaluate(start, ro).status);
         assertEquals(SUSPICIOUS, check.evaluate(start, ro + rw).status);
-        assertEquals(UNKNOWN, check.evaluate(start, rw.replace("/product", "/data")).status);
-        assertEquals(UNKNOWN, check.evaluate(start, "malformed").status);
+        assertEquals(UNAVAILABLE, check.evaluate(start, rw.replace("/product", "/data")).status);
+        assertEquals(UNAVAILABLE, check.evaluate(start, "malformed").status);
     }
 
     @Test public void aggregateNeverMixesEnvironmentAndRoot() {
-        DetectionResult pass = DetectionResult.pass("root.slot.0", "root", "su", "ok", "x", "x", 0, 0);
-        DetectionResult unknown = DetectionResult.unknown("persona.vendor.root", "r", "vendor", "?", "x", "x", 0);
+        DetectionResult pass = new DetectionResult("root.files", "root", "su", PASS, "ok", "x", "x", 0);
+        DetectionResult unknown = new DetectionResult("persona.vendor.root", "r", "vendor", UNAVAILABLE, "?", "x", "x", 0);
         DetectionResult env = new VerifiedBootCheck().evaluate(start, "orange", "");
-        DetectionResult clue = new BuildSecurityCheck().evaluate(start, "0", "eng", "[]");
+        DetectionResult clue = new BuildSecurityCheck().evaluate(start, "0", "eng", "[]", "0", "release-keys");
         List<DetectionResult> rows = Arrays.asList(pass, env, clue, unknown);
         BasicResultInterpreter.Counts counts = BasicResultInterpreter.count(rows);
         assertEquals(4, counts.total());
         assertEquals(1, counts.pass);
-        assertEquals(1, counts.unknown);
+        assertEquals(1, counts.incomplete);
         assertEquals(1, counts.risk);
         assertEquals(1, counts.suspicious);
-        assertFalse(unknown.riskSignal);
+        assertTrue(unknown.status.incomplete());
         assertTrue(BasicResultInterpreter.rootVerdict(rows).startsWith("未发现明确 Root"));
         assertEquals(4, rows.size());
-        assertEquals(UNKNOWN, BasicResultInterpreter.count(Collections.emptyList()).status());
+        assertEquals(UNAVAILABLE, BasicResultInterpreter.count(Collections.emptyList()).status());
         assertTrue(BasicResultInterpreter.rootVerdict(Collections.singletonList(unknown)).contains("缺少"));
-        DetectionResult su = DetectionResult.risk("java.root", "root", "su", "hit", "x", "x", 0, 0);
+        DetectionResult su = new DetectionResult("root.files", "root", "su", RISK, "hit", "x", "x", 0);
         assertTrue(BasicResultInterpreter.rootVerdict(Arrays.asList(env, su)).startsWith("发现 Root"));
     }
 
@@ -135,20 +135,28 @@ public class EnvironmentChecksTest {
             assertTrue(check.id(), ids.add(check.id()));
             assertFalse(check.id().endsWith(".summary"));
         }
-        assertEquals(34, ids.size());
+        assertEquals(31, ids.size());
+        List<DetectionCheck> refresh = BasicDetectionCatalog.refresh();
+        assertEquals(7, refresh.size());
+        for (DetectionCheck check : refresh) assertTrue(ids.contains(check.id()));
     }
 
-    @Test public void exceptionsAreUnknownAndDoNotShortCircuit() {
+    @Test public void exceptionsAreClassifiedAndDoNotShortCircuit() {
         DetectionCheck failure = new BaseCheck("failed", "test", "test") {
             @Override public DetectionResult run(android.content.Context ignored) {
                 throw new SecurityException("denied");
             }
         };
         List<DetectionResult> rows = new SequentialDetectionRunner().run(null,
-                Arrays.asList(failure, new RootAggregationConfigCheck()), null);
+                Arrays.asList(failure, new BaseCheck("unsupported", "test", "test") {
+                    @Override public DetectionResult run(android.content.Context ignored) {
+                        throw new UnsupportedOperationException();
+                    }
+                }), null);
         assertEquals(2, rows.size());
-        assertEquals(2, BasicResultInterpreter.count(rows).unknown);
-        assertFalse(rows.get(0).riskSignal);
+        assertEquals(2, BasicResultInterpreter.count(rows).incomplete);
+        assertEquals(RESTRICTED, rows.get(0).status);
+        assertEquals(UNSUPPORTED, rows.get(1).status);
     }
 
     @Test public void crcCoversSecondaryDexAndSkipsAssets() throws Exception {
@@ -176,6 +184,71 @@ public class EnvironmentChecksTest {
         }
         Files.write(apk.toPath(), data);
         assertEquals(RISK, check.verify(apk.getPath()).status);
-        assertEquals(UNKNOWN, check.verify(folder.newFile("empty.apk").getPath()).status);
+        assertEquals(FAILED, check.verify(folder.newFile("empty.apk").getPath()).status);
+    }
+
+    @Test public void suRequiresMoreThanAnOwnerOrAnExecutableBit() {
+        assertFalse(RootFileCheck.strong(true, true, 0, false, ""));
+        assertFalse(RootFileCheck.strong(false, true, 0, true, ""));
+        assertFalse(RootFileCheck.strong(true, false, 0, true, ""));
+        assertTrue(RootFileCheck.strong(true, true, 0, true, ""));
+        assertTrue(RootFileCheck.strong(true, true, 10, false, "/data/adb/example"));
+        assertFalse(RootFileCheck.strong(true, true, 10, false, "/data/adbackup/example"));
+    }
+
+    @Test public void exactProcessNamesOnly() {
+        RootProcessCheck check = new RootProcessCheck();
+        assertEquals(PASS, check.evaluate(start, Arrays.asList("sushi", "su-helper", "com.example.su")).status);
+        assertEquals(SUSPICIOUS, check.evaluate(start, Arrays.asList("/system/bin/su", "magiskd")).status);
+        assertEquals(RESTRICTED, check.evaluate(start, Collections.emptyList()).status);
+    }
+
+    @Test public void preloadPathsAreNotDisclosed() {
+        PreloadCheck check = new PreloadCheck();
+        assertEquals(PASS, check.evaluate(start, null).status);
+        DetectionResult hit = check.evaluate(start, "/private/secret.so");
+        assertEquals(SUSPICIOUS, hit.status);
+        assertFalse(hit.evidence.contains("secret"));
+    }
+
+    @Test public void invisibleLabelsDoNotFlagJoiningEmoji() {
+        assertFalse(VisibleLabelCheck.containsInvisible("hello"));
+        assertFalse(VisibleLabelCheck.containsInvisible("👩‍💻"));
+        assertFalse(VisibleLabelCheck.containsInvisible("a\u200cb"));
+        assertTrue(VisibleLabelCheck.containsInvisible("a\u200bb"));
+        assertTrue(VisibleLabelCheck.containsInvisible("\ufeffa"));
+        assertTrue(VisibleLabelCheck.containsInvisible("a\u2060"));
+    }
+
+    @Test public void patchDatesAreValidatedBeforeComparison() {
+        PatchLevelCheck check = new PatchLevelCheck();
+        assertEquals(UNAVAILABLE, check.evaluate(start, "").status);
+        assertEquals(UNSUPPORTED, check.evaluate(start, "2026-02-29").status);
+        assertEquals(SUSPICIOUS, check.evaluate(start, "2026-12-01").status);
+        assertEquals(PASS, check.evaluate(start, "2026-12-05").status);
+        assertEquals(PASS, check.evaluate(start, "2027-01-01").status);
+    }
+
+    @Test public void buildFlagsAcceptBooleanAndNumericFormats() {
+        BuildSecurityCheck check = new BuildSecurityCheck();
+        assertEquals(SUSPICIOUS, check.evaluate(start, "", "user", "[]", "true", "release-keys").status);
+        assertEquals(SUSPICIOUS, check.evaluate(start, "1", "user", "[]", "1", "release-keys").status);
+        assertEquals(PASS, check.evaluate(start, "true", "user", "[]", "false", "release-keys").status);
+    }
+
+    @Test public void refreshRetainsStaticRowsAndDoesNotDoubleCount() {
+        ScanSession session = new ScanSession();
+        DetectionResult clear = new RootProcessCheck().evaluate(start, Arrays.asList("com.example"));
+        DetectionResult hit = new RootProcessCheck().evaluate(start, Arrays.asList("su"));
+        DetectionResult patch = new PatchLevelCheck().evaluate(start, "2026-12-05");
+        session.accept(Arrays.asList(clear, patch), false, "10:00");
+        session.accept(Collections.singletonList(hit), true, "10:01");
+        session.accept(Collections.singletonList(hit), true, "10:02");
+        assertEquals(2, session.rows().size());
+        assertEquals(1, BasicResultInterpreter.count(session.rows()).suspicious);
+        assertEquals(1, session.report().split("→", -1).length - 1);
+        session.accept(Collections.singletonList(clear), false, "11:00");
+        assertFalse(session.report().contains("→"));
+        assertEquals(1, session.rows().size());
     }
 }

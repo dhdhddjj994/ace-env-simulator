@@ -33,13 +33,13 @@ public final class AppDexCheck extends BaseCheck {
                 if (!name.startsWith("classes") || !name.matches("classes[0-9]*\\.dex")) continue;
                 mainDex |= name.equals("classes.dex");
                 if (entry.getCrc() < 0 || entry.getSize() <= 0 || entry.getSize() > LIMIT - bytes)
-                    return unknown(start, "DEX 元数据缺失、为空或超过读取上限", name, RULE);
+                    return failed(start, "DEX 元数据缺失、为空或超过读取上限", name, RULE);
                 CRC32 crc = new CRC32();
                 try (InputStream in = file.getInputStream(entry)) {
                     for (int n; (n = in.read(buffer)) != -1; ) {
                         bytes += n;
                         if (bytes > LIMIT || Thread.currentThread().isInterrupted())
-                            return unknown(start, "未完成文件校验", name, RULE);
+                            return failed(start, "未完成文件校验", name, RULE);
                         crc.update(buffer, 0, n);
                     }
                 }
@@ -49,9 +49,9 @@ public final class AppDexCheck extends BaseCheck {
                     return risk(start, "本应用 DEX 校验值与 ZIP 目录不符", evidence.toString(), RULE);
             }
         } catch (IOException | SecurityException error) {
-            return unknown(start, "本应用 APK 读取不完整", error.getClass().getSimpleName(), RULE);
+            return failed(start, "本应用 APK 读取不完整", error.getClass().getSimpleName(), RULE);
         }
-        if (!mainDex) return unknown(start, "未找到主 DEX 文件", "classes.dex 不可用", RULE);
+        if (!mainDex) return failed(start, "未找到主 DEX 文件", "classes.dex 不可用", RULE);
         return pass(start, "本应用 DEX 校验值与 ZIP 目录一致", evidence.toString(), RULE);
     }
 }

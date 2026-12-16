@@ -38,7 +38,7 @@ public final class VirtualizationCheck extends BaseCheck {
         String rule = "VirtIO 总线、vhost 和通用目录仅作记录。特定文件或构建线索单独出现时需复核。";
         if (!specific.isEmpty() || !markers.isEmpty())
             return suspicious(start, "发现虚拟化线索，无法据此确认模拟器或 Root", evidence, rule);
-        if (build.trim().isEmpty()) return unknown(start, "系统构建信息不可读", evidence, rule);
+        if (build.trim().isEmpty()) return unavailable(start, "系统构建信息不可读", evidence, rule);
         return pass(start, paths.isEmpty() ? "未发现特定虚拟化线索" : "仅发现通用节点，未发现特定虚拟化线索", evidence, rule);
     }
 }

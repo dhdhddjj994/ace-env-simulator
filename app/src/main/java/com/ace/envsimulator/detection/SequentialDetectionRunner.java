@@ -2,6 +2,7 @@ package com.ace.envsimulator.detection;
 
 import android.content.Context;
 import com.ace.envsimulator.model.DetectionResult;
+import com.ace.envsimulator.model.DetectionStatus;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -19,13 +20,20 @@ public final class SequentialDetectionRunner {
             long start = System.nanoTime();
             try {
                 result = check.run(context);
-            } catch (Throwable error) {
-                long elapsed = (System.nanoTime() - start) / 1_000_000L;
-                result = DetectionResult.unknown(check.id(), "执行状态", check.title(),
-                        "该项执行失败，无法判断", error.getClass().getSimpleName() + ": " + error.getMessage(),
-                        "单项异常不应中断后续检测", elapsed);
+            } catch (Exception | LinkageError error) {
+                if (error instanceof InterruptedException) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+                DetectionStatus state = error instanceof SecurityException ? DetectionStatus.RESTRICTED
+                        : (error instanceof UnsupportedOperationException || error instanceof LinkageError)
+                        ? DetectionStatus.UNSUPPORTED : DetectionStatus.FAILED;
+                result = new DetectionResult(check.id(), "执行状态", check.title(), state,
+                        state == DetectionStatus.RESTRICTED ? "系统拒绝访问" :
+                        state == DetectionStatus.UNSUPPORTED ? "当前系统缺少所需接口" : "本项读取失败",
+                        error.getClass().getSimpleName() + " " + error.getMessage(),
+                        "检查未完成，不计作设备异常", (System.nanoTime() - start) / 1_000_000L);
             }
-            result = BasicEvidenceCatalog.enrich(result);
             results.add(result);
             if (listener != null) listener.onProgress(i + 1, checks.size(), result);
         }

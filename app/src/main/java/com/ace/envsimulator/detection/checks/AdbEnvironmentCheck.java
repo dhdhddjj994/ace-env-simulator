@@ -20,7 +20,7 @@ public final class AdbEnvironmentCheck extends BaseCheck {
         if (adb == 1 || "running".equals(service))
             return suspicious(start, "读到 ADB 启用设置或 adbd 运行状态", evidence, rule);
         if ("stopped".equals(service)) return pass(start, "adbd 服务报告已停止", evidence, rule);
-        return unknown(start, "当前无法确认 adbd 状态", evidence, rule);
+        return restricted(start, "系统未公开 adbd 状态，开关值可能受限", evidence, rule);
     }
     private String value(String v) { return v.isEmpty() ? "<empty>" : v; }
 }

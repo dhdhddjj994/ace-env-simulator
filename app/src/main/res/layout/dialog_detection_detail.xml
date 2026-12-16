@@ -92,7 +92,7 @@
                     android:layout_weight="1"
                     android:fontFamily="sans-serif-medium"
                     android:letterSpacing="0.12"
-                    android:text="原 始 解 密 内 容"
+                    android:text="@string/basic_evidence"
                     android:textAllCaps="true"
                     android:textColor="@color/text_primary"
                     android:textSize="11sp" />
@@ -135,7 +135,7 @@
                     android:layout_weight="1"
                     android:fontFamily="sans-serif-medium"
                     android:letterSpacing="0.12"
-                    android:text="智 能 解 释"
+                    android:text="@string/basic_rule"
                     android:textAllCaps="true"
                     android:textColor="@color/text_primary"
                     android:textSize="11sp" />
@@ -168,7 +168,7 @@
         android:layout_marginTop="18dp"
         android:fontFamily="sans-serif-medium"
         android:letterSpacing="0.04"
-        android:text="关闭"
+        android:text="@string/close"
         android:textAllCaps="false"
         android:textColor="@color/primary"
         android:textSize="13sp"

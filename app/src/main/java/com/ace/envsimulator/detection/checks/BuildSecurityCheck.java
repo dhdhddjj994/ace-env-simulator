@@ -10,16 +10,24 @@ public final class BuildSecurityCheck extends BaseCheck {
 
     @Override public DetectionResult run(Context context) {
         return evaluate(System.nanoTime(), CheckSupport.getProp("ro.secure"), Build.TYPE,
-                java.util.Arrays.toString(Build.SUPPORTED_ABIS));
+                java.util.Arrays.toString(Build.SUPPORTED_ABIS), CheckSupport.getProp("ro.debuggable"), Build.TAGS);
     }
 
-    DetectionResult evaluate(long start, String secure, String type, String abis) {
-        String evidence = "ro.secure=" + secure + "\nBuild.TYPE=" + type + "\nBuild.SUPPORTED_ABIS=" + abis;
-        String rule = "AOSP 常规 user 构建默认 ro.secure=1。工程构建或属性偏离只作提示，架构仅供参考。";
-        if ("0".equals(secure) || "eng".equals(type) || "userdebug".equals(type))
-            return suspicious(start, "检测到工程构建或调试属性", evidence, rule);
-        if (!"1".equals(secure) || !"user".equals(type))
-            return unknown(start, "缺少可识别的构建类型或安全属性", evidence, rule);
+    DetectionResult evaluate(long start, String secure, String type, String abis, String debug, String tags) {
+        String evidence = "ro.secure=" + display(secure) + "\nro.debuggable=" + display(debug)
+                + "\nBuild.TYPE=" + type + "\nBuild.TAGS=" + tags + "\nBuild.SUPPORTED_ABIS=" + abis;
+        String rule = "对照 AOSP user 构建。调试或测试签名仅为构建线索。普通应用可见的系统属性受访问策略限制。空值无法区分未定义和不可见。";
+        if ("0".equals(secure) || "false".equalsIgnoreCase(secure) || "1".equals(debug)
+                || "true".equalsIgnoreCase(debug) || "eng".equals(type) || "userdebug".equals(type)
+                || (tags != null && tags.contains("test-keys")))
+            return suspicious(start, "工程构建、调试配置或测试签名", evidence, rule);
+        if (secure.isEmpty() || debug.isEmpty())
+            return unavailable(start, "构建类型为 " + type + "，当前应用未读到完整安全属性", evidence, rule);
+        if (!("1".equals(secure) || "true".equalsIgnoreCase(secure)) ||
+                !("0".equals(debug) || "false".equalsIgnoreCase(debug)) || !"user".equals(type))
+            return unsupported(start, "构建属性格式与当前规则不兼容", evidence, rule);
         return pass(start, "系统构建与常规 user 配置相符", evidence, rule);
     }
+
+    private static String display(String value) { return value.isEmpty() ? "<无返回>" : value; }
 }

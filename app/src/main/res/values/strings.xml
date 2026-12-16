@@ -1,14 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">ACE 环境检测模拟器</string>
-    <string name="version">v2.7</string>
-    <string name="about_changelog">v2.7 基础环境自检\n\n• 分开显示 Root 线索和其他环境风险，汇总不再重复计数。\n• 新增未知状态，可单独筛选权限受限或缺少数据的项目。\n• 仅有 VirtIO 总线目录时不报风险，区分启动锁和自定义信任根。\n• 新增系统构建与挂载检查、本应用调试状态和 DEX 文件 CRC32 校验。\n• 移除未经校准的置信度百分比。</string>
-    <string name="home_subtitle">本机环境自检 · 查看每项结果的依据与限制。</string>
-    <string name="basic_intro">检查 Root 线索、启动状态、系统属性和本应用完整性，无需 Root。</string>
+    <string name="app_name">ACE 环境自检</string>
+    <string name="version">v3.0</string>
+    <string name="verdict">本机检查 · 无需 Root</string>
+    <string name="filter_all">全部</string>
+    <string name="filter_risk">风险</string>
     <string name="filter_suspicious">可疑</string>
-    <string name="filter_unknown">未知</string>
+    <string name="filter_incomplete">未完成</string>
+    <string name="filter_pass">通过</string>
     <string name="basic_evidence">采集证据</string>
     <string name="basic_rule">判断依据</string>
-    <string name="about_history">版本变化</string>
-    <string name="about_scope">检测范围</string>
+    <string name="watch">仅在前台每 20 秒复查动态项目</string>
+    <string name="scan">重新检测</string>
+    <string name="export">导出报告</string>
+    <string name="close">关闭</string>
 </resources>

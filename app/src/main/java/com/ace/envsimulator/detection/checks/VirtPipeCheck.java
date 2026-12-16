@@ -1,19 +1,26 @@
 package com.ace.envsimulator.detection.checks;
 
 import android.content.Context;
-import com.ace.envsimulator.detection.NativeProbe;
+import android.system.Os;
+import android.system.ErrnoException;
+import android.system.OsConstants;
 import com.ace.envsimulator.model.DetectionResult;
 
 public final class VirtPipeCheck extends BaseCheck {
     public VirtPipeCheck() { super("persona.virtpipe", "虚拟化", "安全虚拟管道节点"); }
     @Override public DetectionResult run(Context context) {
         long start = System.nanoTime();
-        int exists = NativeProbe.pathExists("/dev/virtpipe-sec");
-        if (exists == 1) return suspicious(start, "发现安全虚拟管道节点",
-                "/dev/virtpipe-sec exists_result=1", "/dev/virtpipe-sec 存在");
-        if (exists == 0) return pass(start, "未发现安全虚拟管道节点",
-                "/dev/virtpipe-sec exists_result=0", "/dev/virtpipe-sec 不存在");
-        return unknown(start, "安全虚拟管道节点不可读",
-                "/dev/virtpipe-sec exists_result=" + exists, "原生 faccessat 探针不可用");
+        String path = "/dev/virtpipe-sec";
+        String rule = "仅记录可见虚拟管道标记，不能推断 Root。";
+        try {
+            Os.lstat(path);
+            return suspicious(start, "可见虚拟管道节点", path, rule);
+        } catch (ErrnoException e) {
+            String data = path + " " + Os.strerror(e.errno);
+            if (e.errno == OsConstants.ENOENT) return pass(start, "未见该虚拟管道节点", data, rule);
+            if (e.errno == OsConstants.EACCES || e.errno == OsConstants.EPERM)
+                return restricted(start, "系统拒绝查询节点", data, rule);
+            return failed(start, "未能读取节点元数据", data, rule);
+        }
     }
 }

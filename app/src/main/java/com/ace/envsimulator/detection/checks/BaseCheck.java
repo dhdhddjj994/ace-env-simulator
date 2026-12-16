@@ -1,6 +1,6 @@
 package com.ace.envsimulator.detection.checks;
 
-import android.content.Context;
+import com.ace.envsimulator.model.DetectionStatus;
 import com.ace.envsimulator.detection.DetectionCheck;
 import com.ace.envsimulator.model.DetectionResult;
 
@@ -16,17 +16,29 @@ abstract class BaseCheck implements DetectionCheck {
     @Override public String id() { return id; }
     @Override public String title() { return title; }
 
-    final DetectionResult pass(long start, String summary, String evidence, String rule) {
-        return DetectionResult.pass(id, category, title, summary, evidence, rule, 0, elapsed(start));
+    final DetectionResult result(long start, DetectionStatus status, String summary, String evidence, String rule) {
+        return new DetectionResult(id, category, title, status, summary, evidence, rule,
+                (System.nanoTime() - start) / 1_000_000L);
     }
-    final DetectionResult unknown(long start, String summary, String evidence, String rule) {
-        return DetectionResult.unknown(id, category, title, summary, evidence, rule, elapsed(start));
+    final DetectionResult pass(long start, String summary, String evidence, String rule) {
+        return result(start, DetectionStatus.PASS, summary, evidence, rule);
     }
     final DetectionResult suspicious(long start, String summary, String evidence, String rule) {
-        return DetectionResult.suspicious(id, category, title, summary, evidence, rule, 0, elapsed(start));
+        return result(start, DetectionStatus.SUSPICIOUS, summary, evidence, rule);
     }
     final DetectionResult risk(long start, String summary, String evidence, String rule) {
-        return DetectionResult.risk(id, category, title, summary, evidence, rule, 0, elapsed(start));
+        return result(start, DetectionStatus.RISK, summary, evidence, rule);
     }
-    private long elapsed(long start) { return (System.nanoTime() - start) / 1_000_000L; }
+    final DetectionResult restricted(long start, String summary, String evidence, String rule) {
+        return result(start, DetectionStatus.RESTRICTED, summary, evidence, rule);
+    }
+    final DetectionResult unavailable(long start, String summary, String evidence, String rule) {
+        return result(start, DetectionStatus.UNAVAILABLE, summary, evidence, rule);
+    }
+    final DetectionResult unsupported(long start, String summary, String evidence, String rule) {
+        return result(start, DetectionStatus.UNSUPPORTED, summary, evidence, rule);
+    }
+    final DetectionResult failed(long start, String summary, String evidence, String rule) {
+        return result(start, DetectionStatus.FAILED, summary, evidence, rule);
+    }
 }

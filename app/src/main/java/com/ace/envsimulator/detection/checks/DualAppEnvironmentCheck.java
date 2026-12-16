@@ -18,7 +18,7 @@ public final class DualAppEnvironmentCheck extends BaseCheck {
         long start = System.nanoTime();
         List<String> hits = new ArrayList<>();
         List<String> packages = CheckSupport.visiblePackages(context);
-        if (packages.isEmpty()) return unknown(start, "应用列表不可用", "可见包数=0", "枚举失败时无法判断");
+        if (packages.isEmpty()) return restricted(start, "应用列表不可用", "可见包数=0", "枚举失败时无法判断");
         for (String installed : packages)
             for (String host : HOSTS) if (installed.equals(host)) hits.add(host);
         if (!hits.isEmpty()) return suspicious(start, "发现双开/虚拟空间宿主包候选，组合谓词尚未闭合",

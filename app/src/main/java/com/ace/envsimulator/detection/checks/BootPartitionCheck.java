@@ -1,7 +1,9 @@
 package com.ace.envsimulator.detection.checks;
 
 import android.content.Context;
-import com.ace.envsimulator.detection.NativeProbe;
+import android.system.Os;
+import android.system.ErrnoException;
+import android.system.OsConstants;
 import com.ace.envsimulator.model.DetectionResult;
 
 public final class BootPartitionCheck extends BaseCheck {
@@ -10,18 +12,20 @@ public final class BootPartitionCheck extends BaseCheck {
         long start = System.nanoTime();
         String[] paths = {"/dev/block/by-name/boot", "/dev/block/by-name/boot_a", "/dev/block/by-name/boot_b"};
         StringBuilder evidence = new StringBuilder();
-        int visible = 0, unavailable = 0;
+        int visible = 0, denied = 0;
         for (String path : paths) {
-            int value = NativeProbe.pathExists(path);
-            if (value == 1) visible++;
-            if (value < 0) unavailable++;
-            evidence.append(path).append('=').append(value).append('\n');
+            try {
+                Os.lstat(path);
+                evidence.append(path).append(" 可见\n");
+                visible++;
+            } catch (ErrnoException e) {
+                if (e.errno == OsConstants.EACCES || e.errno == OsConstants.EPERM) denied++;
+                evidence.append(path).append(" ").append(Os.strerror(e.errno)).append('\n');
+            }
         }
-        if (visible > 0) return pass(start, "Boot 分区节点可见", evidence.toString(),
-                "至少一个 boot/boot_a/boot_b 节点存在；基础模式不读取分区内容");
-        if (unavailable > 0) return unknown(start, "Boot 分区节点探针不可用", evidence.toString(),
-                "存在性输入未完整读取");
-        return unknown(start, "未观察到常用 Boot 分区节点", evidence.toString(),
-                "可能存在路径差异或访问受限，不能说明分区异常");
+        String rule = "只查询节点元数据，不读取分区。未找到标准节点不能证明设备异常。";
+        if (visible > 0) return pass(start, "存在可见的 Boot 分区节点", evidence.toString(), rule);
+        if (denied > 0) return restricted(start, "系统拒绝访问 Boot 分区路径", evidence.toString(), rule);
+        return unavailable(start, "未读到标准 Boot 节点，设备路径可能不同", evidence.toString(), rule);
     }
 }

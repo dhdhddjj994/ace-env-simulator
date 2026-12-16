@@ -20,14 +20,7 @@ public final class DetectionResultAdapter extends RecyclerView.Adapter<RecyclerV
 
     private final Listener listener;
     private final List<ListItem> items = new ArrayList<>();
-    private boolean advanced;
-
     public DetectionResultAdapter(Listener listener) { this.listener = listener; }
-
-    public void setAdvanced(boolean advanced) {
-        this.advanced = advanced;
-        notifyDataSetChanged();
-    }
 
     public void submitItems(List<ListItem> values) {
         items.clear();
@@ -53,8 +46,8 @@ public final class DetectionResultAdapter extends RecyclerView.Adapter<RecyclerV
         if (holder instanceof SectionHolder) {
             ((SectionHolder) holder).bind((SectionItem) item);
         } else if (holder instanceof ItemHolder) {
-            ((ItemHolder) holder).bind(((ResultItem) item).result, advanced, v -> {
-                if (listener != null) listener.onOpen(((ResultItem) items.get(holder.getBindingAdapterPosition())).result);
+            ((ItemHolder) holder).bind(((ResultItem) item).result, v -> {
+                if (listener != null) listener.onOpen(((ResultItem) item).result);
             });
         }
     }
@@ -113,20 +106,17 @@ public final class DetectionResultAdapter extends RecyclerView.Adapter<RecyclerV
             summary = item.findViewById(R.id.summary);
             status = item.findViewById(R.id.status);
         }
-        void bind(DetectionResult result, boolean advanced, View.OnClickListener click) {
+        void bind(DetectionResult result, View.OnClickListener click) {
             title.setText(result.title);
             category.setText(result.category);
             summary.setText(result.summary);
-            status.setText(advanced
-                    ? result.status == DetectionStatus.PASS ? "已读取"
-                    : result.status == DetectionStatus.RISK ? "已发现" : "需要确认"
-                    : result.status.label);
+            status.setText(result.status.label);
             int dotRes;
             int statusColorRes;
             if (result.status == DetectionStatus.PASS) {
-                dotRes = advanced ? R.drawable.bg_dot_neutral : R.drawable.bg_dot_success;
-                statusColorRes = advanced ? R.color.text_secondary : R.color.success;
-            } else if (result.status == DetectionStatus.UNKNOWN) {
+                dotRes = R.drawable.bg_dot_success;
+                statusColorRes = R.color.success;
+            } else if (result.status.incomplete()) {
                 dotRes = R.drawable.bg_dot_neutral;
                 statusColorRes = R.color.text_secondary;
             } else if (result.status == DetectionStatus.RISK) {

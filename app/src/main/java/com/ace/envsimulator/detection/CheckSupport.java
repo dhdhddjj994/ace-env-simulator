@@ -23,7 +23,12 @@ public final class CheckSupport {
 
     public static String getProp(String key) {
         CommandResult result = command(1500, "getprop", key);
-        return result.exitCode == 0 ? result.stdout.trim() : "";
+        String value = result.stdout.trim();
+        if (value.contains("Permission denied") || value.contains("Operation not permitted"))
+            throw new SecurityException("getprop " + key + " 访问受限");
+        if (result.exitCode != 0)
+            throw new IllegalStateException("getprop " + key + " exit=" + result.exitCode + " " + result.error);
+        return value;
     }
 
     public static CommandResult command(long timeoutMs, String... args) {
@@ -42,6 +47,9 @@ public final class CheckSupport {
             }
             drain.join(300);
             return new CommandResult(process.exitValue(), out.toString(StandardCharsets.UTF_8.name()), "");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return new CommandResult(-1, "", "interrupted");
         } catch (Exception e) {
             return new CommandResult(-1, "", e.getClass().getSimpleName() + ": " + e.getMessage());
         } finally {
@@ -117,11 +125,9 @@ public final class CheckSupport {
 
     public static List<String> visiblePackages(Context context) {
         List<String> result = new ArrayList<>();
-        try {
-            for (PackageInfo info : context.getPackageManager().getInstalledPackages(0)) {
-                result.add(info.packageName);
-            }
-        } catch (Exception ignored) { }
+        for (PackageInfo info : context.getPackageManager().getInstalledPackages(0)) {
+            result.add(info.packageName);
+        }
         return result;
     }
 
