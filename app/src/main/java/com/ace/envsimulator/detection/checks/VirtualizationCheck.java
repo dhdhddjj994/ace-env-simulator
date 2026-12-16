@@ -29,6 +29,15 @@ public final class VirtualizationCheck extends BaseCheck {
                 Build.BRAND + " " + Build.DEVICE + " " + Build.PRODUCT).toLowerCase(Locale.US);
         String[] markers = {"generic", "goldfish", "genymotion", "vbox", "nox", "android_x86", "emulator", "netease"};
         for (String marker : markers) if (build.contains(marker)) candidates.add("Build:" + marker);
+        // A registered Virtio bus is not evidence that Android itself is a VM guest.
+        // Preserve the original path-rule hit for audit; only qualify the local interpretation.
+        if (confirmedHits.size() == 1 && confirmedHits.contains("/sys/bus/virtio")) {
+            return suspicious(start, "Virtio 总线目录命中；实际设备环境未确定",
+                    "原始 DEX 文件节点规则命中：/sys/bus/virtio" +
+                            "\n总线存在不等于存在虚拟设备，也不能单独证明 Android 运行在模拟器中。" +
+                            (candidates.isEmpty() ? "" : "\n候选输入（组合规则未知）：\n" + String.join("\n", candidates)),
+                    "保留原始节点命中；本地设备分类证据不足，不推测实际 ACE 判定", 96);
+        }
         if (!confirmedHits.isEmpty()) return risk(start, "命中已恢复的虚拟化文件节点", String.join("\n", confirmedHits) +
                         (candidates.isEmpty() ? "" : "\n候选输入（不参与风险判定）：\n" + String.join("\n", candidates)),
                 "DEX 虚拟化文件节点检查；proc 与 Build 组合谓词单独保持未决", 96);
