@@ -9,10 +9,15 @@ import java.security.KeyPairGenerator;
 import java.security.KeyStore;
 import java.security.SecureRandom;
 import java.security.cert.Certificate;
+import java.security.cert.X509Certificate;
+import java.security.SignatureException;
 
 public final class KeystoreAttestationCheck extends BaseCheck {
-    private static final String ALIAS = "ANO_KEYSTORE_ALIAS_03_23";
-    public KeystoreAttestationCheck() { super("keystore.attestation", "设备证书", "AndroidKeyStore 证书链可读性"); }
+    static final String ALIAS = "ANO_KEYSTORE_ALIAS_03_23";
+    private static final String ATTESTATION_OID = "1.3.6.1.4.1.11129.2.1.17";
+    private static final String RULE = "只检查 Android 证明扩展是否存在及相邻证书签名。复用本应用的密钥，"
+            + "未验证信任根、吊销、时效或新鲜挑战，无法证明硬件可信。";
+    public KeystoreAttestationCheck() { super("keystore.attestation", "设备证书", "证明扩展与证书链签名"); }
 
     @Override public DetectionResult run(Context context) {
         long start = System.nanoTime();
@@ -37,8 +42,7 @@ public final class KeystoreAttestationCheck extends BaseCheck {
             }
             if (chain == null || chain.length == 0) return unavailable(start, "未取得本应用 UID 的证明证书链", "alias=" + ALIAS,
                     "RSA-2048/PKCS1/SHA-256+SHA-1/64-byte challenge");
-            return pass(start, "可读取本应用证书链", "chain_length=" + chain.length,
-                    "仅记录证书链长度，未验证硬件可信状态");
+            return verify(start, chain);
         } catch (java.security.NoSuchAlgorithmException | java.security.NoSuchProviderException e) {
             return unsupported(start, "当前系统未提供所需密钥算法或服务", e.getClass().getSimpleName(), "只检查 AndroidKeyStore 能力");
         } catch (SecurityException e) {
@@ -56,6 +60,31 @@ public final class KeystoreAttestationCheck extends BaseCheck {
             return failed(start, "密钥服务未能生成或读取证书链", errors.toString(),
                     "证书供应、服务状态或设备能力都可能影响结果，不能直接认定厂商不兼容");
         }
+    }
+
+    DetectionResult verify(long start, Certificate[] chain) throws java.security.GeneralSecurityException {
+        String data = "证书数量=" + chain.length;
+        if (chain.length < 2) return unavailable(start, "缺少可供核对的上级证书", data, RULE);
+        if (chain.length > 16) return unsupported(start, "证书链超过本地核验上限", data, RULE);
+        boolean extension = false;
+        for (int i = chain.length - 1; i >= 0; i--) {
+            if (!(chain[i] instanceof X509Certificate))
+                return unsupported(start, "证书格式不兼容", data, RULE);
+            X509Certificate current = (X509Certificate) chain[i];
+            extension |= current.getExtensionValue(ATTESTATION_OID) != null;
+            if (i == chain.length - 1) continue;
+            X509Certificate issuer = (X509Certificate) chain[i + 1];
+            if (!current.getIssuerX500Principal().equals(issuer.getSubjectX500Principal()))
+                return suspicious(start, "相邻证书的签发者名称不一致", data + "\n位置=" + i, RULE);
+            try {
+                current.verify(issuer.getPublicKey());
+            } catch (SignatureException e) {
+                return suspicious(start, "证书签名未通过上级公钥核验", data + "\n位置=" + i, RULE);
+            }
+        }
+        data += "\n已核验相邻签名=" + (chain.length - 1) + "\n含证明扩展=" + extension;
+        if (!extension) return unavailable(start, "证书链未提供 Android 证明扩展", data, RULE);
+        return pass(start, "存在证明扩展，相邻证书签名匹配", data, RULE);
     }
 
     @androidx.annotation.RequiresApi(33)

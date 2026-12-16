@@ -3,7 +3,9 @@ package com.ace.envsimulator.detection.checks;
 import android.content.Context;
 import com.ace.envsimulator.model.DetectionResult;
 import com.ace.envsimulator.detection.CheckSupport;
-import java.io.File;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
 import java.util.List;
 import java.util.ArrayList;
 
@@ -23,11 +25,26 @@ public final class RootArtifactCheck extends BaseCheck {
         List<String> visible = CheckSupport.visiblePackages(context);
         List<String> hits = new ArrayList<>();
         for (String pkg : PACKAGES) if (visible.contains(pkg)) hits.add(pkg);
-        for (String path : FILES) if (new File(path).exists()) hits.add(path);
+        int denied = 0, errors = 0;
+        for (String path : FILES) {
+            try {
+                Os.lstat(path);
+                hits.add(path);
+            } catch (ErrnoException e) {
+                if (e.errno == OsConstants.EACCES || e.errno == OsConstants.EPERM) denied++;
+                else if (e.errno != OsConstants.ENOENT && e.errno != OsConstants.ENOTDIR) errors++;
+            }
+        }
+        return evaluate(start, hits, visible.size(), denied, errors);
+    }
+
+    DetectionResult evaluate(long start, List<String> hits, int packages, int denied, int errors) {
         String rule = "仅检查已声明的包和可见文件。安装管理器不能证明已获得 Root。";
-        String data = "包名规则=" + PACKAGES.length + " 文件路径=" + FILES.length + "\n可见命中=" + hits;
+        String data = "包名规则=" + PACKAGES.length + " 文件路径=" + FILES.length + "\n可见命中=" + hits
+                + "\n可见包数=" + packages + " 受限路径=" + denied + " 读取失败=" + errors;
         if (!hits.isEmpty()) return suspicious(start, "可见 Root 管理器或工具文件", data, rule);
-        if (visible.isEmpty()) return restricted(start, "未能读取应用列表", data, rule);
+        if (errors > 0) return failed(start, "工具文件元数据读取失败", data, rule);
+        if (packages == 0 || denied > 0) return restricted(start, "应用列表或部分工具路径受限", data, rule);
         return pass(start, "未发现可见的管理器或工具文件", data, rule);
     }
 }

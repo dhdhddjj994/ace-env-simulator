@@ -135,9 +135,9 @@ public class EnvironmentChecksTest {
             assertTrue(check.id(), ids.add(check.id()));
             assertFalse(check.id().endsWith(".summary"));
         }
-        assertEquals(31, ids.size());
+        assertEquals(40, ids.size());
         List<DetectionCheck> refresh = BasicDetectionCatalog.refresh();
-        assertEquals(7, refresh.size());
+        assertEquals(15, refresh.size());
         for (DetectionCheck check : refresh) assertTrue(ids.contains(check.id()));
     }
 

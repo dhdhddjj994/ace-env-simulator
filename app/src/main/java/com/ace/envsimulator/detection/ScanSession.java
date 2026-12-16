@@ -44,7 +44,9 @@ public final class ScanSession {
         List<DetectionResult> rows = rows();
         StringBuilder out = new StringBuilder(stage()).append('\n')
                 .append(BasicResultInterpreter.rootVerdict(rows)).append('\n')
-                .append("独立检查 ").append(rows.size()).append(" 项 · ")
+                .append(BasicResultInterpreter.rootCoverage(rows)).append(" · ")
+                .append(BasicResultInterpreter.rootCounts(rows).describe()).append('\n')
+                .append("全部检查 ").append(rows.size()).append(" 项 · ")
                 .append(BasicResultInterpreter.count(rows).describe()).append('\n');
         for (DetectionStatus status : DetectionStatus.values()) {
             if (!status.incomplete()) continue;
@@ -53,11 +55,14 @@ public final class ScanSession {
             out.append(status.label).append(' ').append(count).append("  ");
         }
         out.append("\n仅覆盖普通应用可见范围。未完成的检查不计作风险或通过。")
-                .append("\n复查只更新文件、进程、本应用环境、调试、ADB 和 SELinux 相关结果。");
+                .append("\nRoot 结论只采用标记为「Root 依据」的项目。FUSE、目录受限和环境异常不能证明 Root。")
+                .append("\n前台复查更新身份、文件、进程、挂载、主存储、沙箱、预加载、调试、ADB 和 SELinux 相关结果。");
         int i = 0;
         for (DetectionResult row : rows) {
             out.append("\n\n[").append(++i).append('/').append(rows.size()).append("] ")
                     .append(row.status.label).append(" | ").append(row.category).append(" | ").append(row.title)
+                    .append("\n编号：").append(row.id)
+                    .append(BasicResultInterpreter.isRootCheck(row.id) ? " · Root 依据" : "")
                     .append("\n结论：").append(row.summary).append("\n证据：\n").append(row.evidence)
                     .append("\n规则：").append(row.rule).append("\n耗时：").append(row.durationMs).append(" ms");
         }

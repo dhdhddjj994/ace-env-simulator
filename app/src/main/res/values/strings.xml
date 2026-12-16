@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">ACE 环境自检</string>
-    <string name="version">v3.0</string>
+    <string name="version">v3.1</string>
     <string name="verdict">本机检查 · 无需 Root</string>
     <string name="filter_all">全部</string>
+    <string name="filter_root">Root</string>
+    <string name="all_counts">全部 · %1$s</string>
     <string name="filter_risk">风险</string>
     <string name="filter_suspicious">可疑</string>
     <string name="filter_incomplete">未完成</string>

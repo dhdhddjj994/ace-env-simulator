@@ -15,7 +15,8 @@ public final class RootFileCheck extends BaseCheck {
 
     private static final String[] DIRS = {"/data/local", "/data/local/bin", "/data/local/xbin",
             "/sbin", "/su/bin", "/system/bin", "/system/bin/.ext", "/system/bin/failsafe",
-            "/system/sd/xbin", "/system/usr/we-need-root", "/system/xbin", "/cache", "/data", "/dev"};
+            "/system/sd/xbin", "/system/usr/we-need-root", "/system/xbin", "/system_ext/bin",
+            "/cache", "/data", "/dev"};
     private static final String RULE = "检查常用位置及 PATH。仅查询元数据，不会执行 su 或请求提权。";
 
     @Override public DetectionResult run(Context context) {
@@ -57,14 +58,19 @@ public final class RootFileCheck extends BaseCheck {
         }
         String detail = "候选路径=" + candidates.size() + " 可见=" + found + " 受限=" + denied
                 + " 路径缺失=" + absent + " 读取失败=" + errors + "\n" + evidence;
+        return evaluate(start, high, found, denied, errors, detail);
+    }
+
+    DetectionResult evaluate(long start, boolean high, int found, int denied, int errors, String detail) {
         if (high) return risk(start, "可执行的 su 文件存在特权标记或相关链接", detail, RULE);
         if (found > 0) return suspicious(start, "发现同名文件或链接，权限尚未证实", detail, RULE);
-        if (absent == 0 && denied > 0) return restricted(start, "系统拒绝访问候选路径", detail, RULE);
-        if (absent == 0) return failed(start, "文件信息读取失败", detail, RULE);
-        return pass(start, "可见路径未发现 su，受限 " + denied + " 处", detail, RULE);
+        if (errors > 0) return failed(start, "有 " + errors + " 处文件信息读取失败", detail, RULE);
+        if (denied > 0) return restricted(start, "可见路径未发现 su，受限 " + denied + " 处", detail, RULE);
+        return pass(start, "所查路径未发现 su", detail, RULE);
     }
 
     static boolean strong(boolean regular, boolean executable, int uid, boolean suid, String link) {
-        return regular && executable && ((uid == 0 && suid) || link.startsWith("/data/adb/"));
+        boolean related = link.startsWith("/data/adb/") && !link.contains("/../") && !link.endsWith("/..");
+        return regular && executable && ((uid == 0 && suid) || related);
     }
 }

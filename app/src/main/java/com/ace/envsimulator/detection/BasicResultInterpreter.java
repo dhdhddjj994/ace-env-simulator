@@ -49,12 +49,19 @@ public final class BasicResultInterpreter {
     }
 
     // Only checks in this namespace report root-specific observations.
-    private static boolean isRootCheck(String id) {
+    public static boolean isRootCheck(String id) {
         return id.startsWith("root.") || id.equals("persona.vendor.root");
     }
 
+    public static Counts rootCounts(List<DetectionResult> rows) { return count(rows, true); }
+
+    public static String rootCoverage(List<DetectionResult> rows) {
+        Counts root = rootCounts(rows);
+        return "Root 检查 · 已完成 " + (root.total() - root.incomplete) + "/" + root.total() + " 项";
+    }
+
     public static String rootVerdict(List<DetectionResult> rows) {
-        Counts root = count(rows, true);
+        Counts root = rootCounts(rows);
         if (root.total() == 0 || root.total() == root.incomplete) return "Root 检测缺少可用数据";
         if (root.risk > 0) return "发现 Root 相关证据，需核实";
         if (root.suspicious > 0) return "发现 Root 相关线索，尚未确认";

@@ -96,11 +96,11 @@
                     android:layout_marginStart="8dp"
                     android:layout_weight="1"
                     android:fontFamily="sans-serif-medium"
-                    android:letterSpacing="0.14"
+                    android:id="@+id/rootCoverage"
+                    android:letterSpacing="0.04"
                     android:text="@string/verdict"
-                    android:textAllCaps="true"
-                    android:textColor="@color/text_tertiary"
-                    android:textSize="10sp" />
+                    android:textColor="@color/text_secondary"
+                    android:textSize="11sp" />
             </LinearLayout>
 
             <TextView
@@ -148,6 +148,20 @@
                     android:paddingStart="6dp"
                     android:paddingEnd="6dp"
                     android:text="@string/filter_all"
+                    android:textAllCaps="false"
+                    android:textColor="@color/primary"
+                    android:textSize="12sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/filterRoot"
+                    style="@style/Widget.MaterialComponents.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:minWidth="0dp"
+                    android:paddingStart="6dp"
+                    android:paddingEnd="6dp"
+                    android:text="@string/filter_root"
                     android:textAllCaps="false"
                     android:textColor="@color/primary"
                     android:textSize="12sp" />

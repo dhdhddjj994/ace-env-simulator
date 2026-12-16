@@ -74,7 +74,8 @@ public final class MainActivity extends AppCompatActivity {
                 .setMessage("无需 Root 或存储授权。仅在本页可见且开启复查时，每 20 秒更新 "
                         + BasicDetectionCatalog.refresh().size() + " 个动态项目。\n\n"
                         + "受限表示访问被系统限制，未提供表示没有可用数据，不兼容表示接口或格式不受支持，失败表示本次执行出错。"
-                        + "这些状态不增加风险数。\n\n报告只在点击导出时生成，可能包含设备指纹和命中的包名。")
+                        + "这些状态不增加风险数。\n\n点「Root」可查看结论采用的项目。系统分区受限、FUSE 挂载、"
+                        + "调试和模拟器线索不作为 Root 证据。\n\n报告只在点击导出时生成，可能包含设备指纹和命中的包名。")
                 .setPositiveButton(R.string.close, null).show());
     }
 
@@ -159,16 +160,18 @@ public final class MainActivity extends AppCompatActivity {
         binding.stageText.setText(rows.isEmpty() ? "检测已中断" : session.stage());
         binding.progress.setProgress(rows.isEmpty() ? 0 : binding.progress.getMax());
         BasicResultInterpreter.Counts counts = BasicResultInterpreter.count(rows);
+        DetectionStatus root = BasicResultInterpreter.rootCounts(rows).status();
+        binding.rootCoverage.setText(rows.isEmpty() ? getString(R.string.verdict) : BasicResultInterpreter.rootCoverage(rows));
         binding.summaryTitle.setText(BasicResultInterpreter.rootVerdict(rows));
-        binding.summaryDetail.setText(counts.describe());
-        binding.verdictIndicator.setBackgroundResource(counts.risk > 0 ? R.drawable.bg_dot_danger
-                : counts.suspicious > 0 ? R.drawable.bg_dot_warning
-                : counts.status() == DetectionStatus.PASS ? R.drawable.bg_dot_success : R.drawable.bg_dot_neutral);
+        binding.summaryDetail.setText(getString(R.string.all_counts, counts.describe()));
+        binding.verdictIndicator.setBackgroundResource(root == DetectionStatus.RISK ? R.drawable.bg_dot_danger
+                : root == DetectionStatus.SUSPICIOUS ? R.drawable.bg_dot_warning
+                : root == DetectionStatus.PASS ? R.drawable.bg_dot_success : R.drawable.bg_dot_neutral);
         renderRows();
     }
 
     private View[] filters() {
-        return new View[]{binding.filterAll, binding.filterRisk, binding.filterSuspicious,
+        return new View[]{binding.filterAll, binding.filterRoot, binding.filterRisk, binding.filterSuspicious,
                 binding.filterIncomplete, binding.filterPass};
     }
 
@@ -179,7 +182,8 @@ public final class MainActivity extends AppCompatActivity {
         }
         List<ListItem> items = new ArrayList<>();
         for (DetectionResult row : session.rows()) {
-            if (filter == binding.filterAll || (filter == binding.filterRisk && row.status == DetectionStatus.RISK)
+            if (filter == binding.filterAll || (filter == binding.filterRoot && BasicResultInterpreter.isRootCheck(row.id))
+                    || (filter == binding.filterRisk && row.status == DetectionStatus.RISK)
                     || (filter == binding.filterSuspicious && row.status == DetectionStatus.SUSPICIOUS)
                     || (filter == binding.filterIncomplete && row.status.incomplete())
                     || (filter == binding.filterPass && row.status == DetectionStatus.PASS))
